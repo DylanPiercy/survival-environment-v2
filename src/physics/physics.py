@@ -3,9 +3,9 @@
 from math import atan2, cos, degrees, hypot, isfinite, radians, sin, tan
 
 import numpy as np
-from numpy.typing import ArrayLike
+from numpy.typing import ArrayLike, NDArray
 
-from agent import Car
+from agent import AgentState, Car
 from environment import Track
 
 # Legacy simulation units: one tick is one time unit and distances are pixels.
@@ -76,6 +76,126 @@ def _calculate_heading(
     return (current_heading + heading_change) % 360
 
 
+def _validate_decision(decision: ArrayLike) -> NDArray[np.float64]:
+    """Validate and convert a four-direction movement command.
+
+    Args:
+        decision: Relative movement in left, right, up, down order.
+
+    Returns:
+        Validated movement components.
+
+    Raises:
+        ValueError: If the command has an invalid shape or values.
+    """
+    movement = np.asarray(decision, dtype=np.float64)
+    if (
+        movement.shape != (4,)
+        or not np.all(np.isfinite(movement))
+        or np.any(movement < 0)
+    ):
+        raise ValueError("Expected four finite, non-negative movement components.")
+    return movement
+
+
+def _validate_state(state: AgentState) -> list[int]:
+    """Validate the agent's starting state.
+
+    Args:
+        state: Current runtime state of the agent.
+
+    Returns:
+        Current location on the track.
+
+    Raises:
+        ValueError: If the agent is unplaced or its movement state is invalid.
+    """
+    location = state.location
+    if location is None:
+        raise ValueError("The agent must be placed on the track first.")
+    if (
+        not isfinite(state.current_speed)
+        or state.current_speed < 0
+        or not isfinite(state.current_heading)
+        or not isfinite(state.fuel_tank_volume)
+    ):
+        raise ValueError("The agent has an invalid speed, heading or fuel volume.")
+    return location
+
+
+def _calculate_requested_motion(
+    movement: NDArray[np.float64], current_heading: float
+) -> tuple[float, float]:
+    """Convert a directional command into a target speed and heading.
+
+    Args:
+        movement: Validated movement components in left, right, up, down order.
+        current_heading: Existing heading in degrees, retained when stationary.
+
+    Returns:
+        Requested speed and heading in degrees.
+
+    Raises:
+        ValueError: If the requested movement distance is not finite.
+    """
+    left, right, up, down = map(float, movement)
+    first_delta = right - left
+    second_delta = down - up
+    requested_speed = hypot(first_delta, second_delta)
+    if not isfinite(requested_speed):
+        raise ValueError("The requested movement distance must be finite.")
+    requested_heading = (
+        degrees(atan2(second_delta, first_delta)) % 360
+        if requested_speed > 0
+        else current_heading
+    )
+    return requested_speed, requested_heading
+
+
+def _calculate_displacement(speed: float, heading: float) -> tuple[int, int]:
+    """Convert continuous movement into integer pixel displacement.
+
+    Args:
+        speed: Travel distance per tick.
+        heading: Direction of travel in degrees.
+
+    Returns:
+        Displacement along the first and second track coordinates.
+    """
+    heading_radians = radians(heading)
+    return round(speed * cos(heading_radians)), round(speed * sin(heading_radians))
+
+
+def _update_agent_state(
+    agent: Car,
+    location: list[int],
+    displacement: tuple[int, int],
+    speed: float,
+    heading: float,
+) -> None:
+    """Apply calculated movement and fuel consumption to the agent.
+
+    Args:
+        agent: Agent to update.
+        location: Starting track coordinates.
+        displacement: Integer movement along both track coordinates.
+        speed: Updated speed.
+        heading: Updated heading in degrees.
+    """
+    state = agent.state
+    first_step, second_step = displacement
+    destination = [location[0] + first_step, location[1] + second_step]
+
+    # Retain the legacy fuel proxy: movement plus positive acceleration.
+    fuel_consumption = (
+        abs(first_step) + abs(second_step) + max(0.0, speed - state.current_speed)
+    )
+    agent.update_coordinates(destination)
+    state.current_speed = speed
+    state.current_heading = heading
+    state.fuel_tank_volume = max(0.0, state.fuel_tank_volume - fuel_consumption)
+
+
 def apply_step(agent: Car, environment: Track, decision: ArrayLike) -> list[int]:
     """Apply one physics-controlled movement to an agent.
 
@@ -101,43 +221,18 @@ def apply_step(agent: Car, environment: Track, decision: ArrayLike) -> list[int]
         ValueError: If the decision or starting vehicle state is invalid,
             or the agent is not positioned on a traversable track pixel.
     """
-    movement = np.asarray(decision, dtype=np.float64)
-    if (
-        movement.shape != (4,)
-        or not np.all(np.isfinite(movement))
-        or np.any(movement < 0)
-    ):
-        raise ValueError("Expected four finite, non-negative movement components.")
-
+    movement = _validate_decision(decision)
     state = agent.state
     attributes = agent.attributes
-    location = state.location
-    if location is None:
-        raise ValueError("The agent must be placed on the track first.")
-    if (
-        not isfinite(state.current_speed)
-        or state.current_speed < 0
-        or not isfinite(state.current_heading)
-        or not isfinite(state.fuel_tank_volume)
-    ):
-        raise ValueError("The agent has an invalid speed, heading or fuel volume.")
+    location = _validate_state(state)
 
     if state.fuel_tank_volume <= 0 or state.has_crashed or state.is_finished:
         return [0, 0, 0, 0]
+
     friction = environment.get_friction_coefficient(location)
-
-    left, right, up, down = map(float, movement)
-    first_delta = right - left
-    second_delta = down - up
-    requested_speed = hypot(first_delta, second_delta)
-    if not isfinite(requested_speed):
-        raise ValueError("The requested movement distance must be finite.")
-    requested_heading = (
-        degrees(atan2(second_delta, first_delta)) % 360
-        if requested_speed > 0
-        else state.current_heading
+    requested_speed, requested_heading = _calculate_requested_motion(
+        movement, state.current_heading
     )
-
     traction = attributes.grip_strength * friction * _GRAVITY
     speed = _calculate_speed(
         state.current_speed,
@@ -155,22 +250,10 @@ def apply_step(agent: Car, environment: Track, decision: ArrayLike) -> list[int]
         attributes.max_steering_angle,
         traction,
     )
+    displacement = _calculate_displacement(speed, heading)
+    _update_agent_state(agent, location, displacement, speed, heading)
 
-    # Preserve the integer position convention used by the agent and track.
-    heading_radians = radians(heading)
-    first_step = round(speed * cos(heading_radians))
-    second_step = round(speed * sin(heading_radians))
-    destination = [location[0] + first_step, location[1] + second_step]
-
-    # Retain the legacy fuel proxy: movement plus positive acceleration.
-    fuel_consumption = (
-        abs(first_step) + abs(second_step) + max(0.0, speed - state.current_speed)
-    )
-    agent.update_coordinates(destination)
-    state.current_speed = speed
-    state.current_heading = heading
-    state.fuel_tank_volume = max(0.0, state.fuel_tank_volume - fuel_consumption)
-
+    first_step, second_step = displacement
     return [
         max(-first_step, 0),
         max(first_step, 0),
