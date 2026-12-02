@@ -6,7 +6,7 @@ from numbers import Integral
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from .activations import relu, sigmoid
+from src.neural_network.activations import relu, sigmoid
 
 FloatArray = NDArray[np.float64]
 Activation = Callable[[ArrayLike], FloatArray]
