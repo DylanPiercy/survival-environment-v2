@@ -1,1 +1,3 @@
-from .neural_network import NeuralNetwork
+from .neural_network import FeedForwardNeuralNetwork
+
+__all__ = ["FeedForwardNeuralNetwork"]
