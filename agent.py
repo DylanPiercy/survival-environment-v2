@@ -1,7 +1,7 @@
 import random
 import physics
 import numpy as np
-from NN import NN
+from neural_network import NeuralNetwork
 
 
 class Car:
@@ -37,7 +37,7 @@ class Car:
         self.reset()
 
         if not is_crossover:
-            self.brain = NN(n_in, n_h, n_out, activation=activation)
+            self.brain = NeuralNetwork(n_in, n_h, n_out, activation=activation)
 
     def reset(self):
         self.current_heading = 0

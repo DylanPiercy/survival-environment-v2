@@ -2,12 +2,12 @@ from .activations import relu, sigmoid
 import numpy as np
 
 
-class NN:
+class NeuralNetwork:
 
     def __init__(self, n_in, n_h, n_out, activation="relu"):
 
         self.act = {"relu": relu, "sigmoid": sigmoid}[activation]
-        self.weights, self.bias = NN.initialise(n_in, n_h, n_out)
+        self.weights, self.bias = NeuralNetwork.initialise(n_in, n_h, n_out)
 
     @staticmethod
     def initialise(n_in, n_h, n_out):
