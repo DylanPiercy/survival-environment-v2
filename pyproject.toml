@@ -20,7 +20,7 @@ dependencies = [
 
 [tool.setuptools]
 package-dir = {"" = "src"}
-py-modules = ["main", "physics"]
+py-modules = ["main"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
