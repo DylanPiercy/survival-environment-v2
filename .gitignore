@@ -30,3 +30,9 @@ Thumbs.db
 .env.*
 !.env.example
 *.log
+
+# Zipped src folder
+src.zip
+
+# Temporary files
+*.egg-info/
