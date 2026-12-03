@@ -1,26 +1,27 @@
-pop_size: 500
-num_gens: 20
+# Simulation settings.
+simulation:
+  population_size: 500
+  generations: 20
+  max_iterations: 1000
+  use_neural_network: true
+  use_physics: true
 
-n_in: 8
-n_h: 16
-n_out: 4
-activation: relu
-max_iters: 1000
-keep_percentage: 40
-crossover_rate: 0.5
-mutation_intensity: 2 
-mutation_rate: 0.03
+# Input and output sizes are fixed by the agent.
+neural_network:
+  hidden_size: 16
+  activation: relu
 
-use_NN: False
-use_physics: True
-old_physics: True
-predefined_track: False
+genetics:
+  keep_percentage: 40  # Percentage of agents eligible to breed (0–100).
+  crossover_rate: 0.5  # Probability per offspring.
+  mutation_intensity: 0.1
+  mutation_rate: 0.03  # Probability per non-elite offspring.
 
-show_graphs: True
-finished_graphs: True
+environment:
+  track_path: tracks/main_test_track.bmp  # Relative to this YAML file.
 
-show_best_per_gen: True
-show_overall_best: True
-show_env: False
-
-filepath: main_test_track.bmp
+visualisation:
+  show_graphs: true
+  show_best_per_generation: true
+  show_overall_best: true
+  show_environment: false

@@ -1,0 +1,81 @@
+"""Validated settings for the survival environment."""
+
+from pathlib import Path
+from typing import ClassVar, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class _ConfigModel(BaseModel):
+    """Common validation rules for configuration models."""
+
+    model_config: ClassVar[ConfigDict] = ConfigDict(
+        extra="forbid",
+        frozen=True,
+        validate_default=True,
+        allow_inf_nan=False,
+    )
+
+
+class SimulationConfig(_ConfigModel):
+    """Population, generation and movement settings."""
+
+    population_size: int = Field(default=500, gt=0, strict=True)
+    generations: int = Field(default=20, gt=0, strict=True)
+    max_iterations: int = Field(default=1000, gt=0, strict=True)
+    use_neural_network: bool = Field(default=True, strict=True)
+    use_physics: bool = Field(default=True, strict=True)
+
+
+class NeuralNetworkConfig(_ConfigModel):
+    """Configurable properties of the agent's neural network."""
+
+    hidden_size: int = Field(default=16, gt=0, strict=True)
+    activation: Literal["relu", "sigmoid"] = "relu"
+
+    def population_settings(self) -> dict[str, int | str]:
+        """Return network settings accepted by the existing agent factory.
+
+        Returns:
+            Network dimensions and activation using the current factory keys.
+        """
+        return {
+            "n_in": 8,
+            "n_h": self.hidden_size,
+            "n_out": 4,
+            "activation": self.activation,
+        }
+
+
+class GeneticsConfig(_ConfigModel):
+    """Parent selection, crossover and mutation settings."""
+
+    keep_percentage: float = Field(default=40, gt=0, le=100, strict=True)
+    crossover_rate: float = Field(default=0.5, ge=0, le=1, strict=True)
+    mutation_intensity: float = Field(default=0.1, ge=0, strict=True)
+    mutation_rate: float = Field(default=0.03, ge=0, le=1, strict=True)
+
+
+class EnvironmentConfig(_ConfigModel):
+    """Track image settings."""
+
+    track_path: Path = Path("main_test_track.bmp")
+
+
+class VisualisationConfig(_ConfigModel):
+    """Controls for displaying simulation results."""
+
+    show_graphs: bool = Field(default=True, strict=True)
+    show_best_per_generation: bool = Field(default=True, strict=True)
+    show_overall_best: bool = Field(default=True, strict=True)
+    show_environment: bool = Field(default=False, strict=True)
+
+
+class Config(_ConfigModel):
+    """Complete application configuration, grouped by responsibility."""
+
+    simulation: SimulationConfig = Field(default_factory=SimulationConfig)
+    neural_network: NeuralNetworkConfig = Field(default_factory=NeuralNetworkConfig)
+    genetics: GeneticsConfig = Field(default_factory=GeneticsConfig)
+    environment: EnvironmentConfig = Field(default_factory=EnvironmentConfig)
+    visualisation: VisualisationConfig = Field(default_factory=VisualisationConfig)
