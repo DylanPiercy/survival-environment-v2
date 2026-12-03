@@ -22,8 +22,8 @@ class AgentAttributes(BaseModel):
         start_fuel_vol: Initial fuel tank volume.
         max_steering_angle: Maximum steering angle in degrees.
         wheel_base: Distance between the vehicle axles.
-        view_range: Maximum movement in each of the four output directions,
-            ordered left, right, up and down.
+        view_range: Search limits for the random destination policy, ordered
+            left, right, up and down.
     """
 
     model_config = ConfigDict(extra="forbid")

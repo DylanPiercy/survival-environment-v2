@@ -37,12 +37,10 @@ class NeuralNetworkConfig(_ConfigModel):
         """Return network settings accepted by the existing agent factory.
 
         Returns:
-            Network dimensions and activation using the current factory keys.
+            Hidden-layer size and activation using the current factory keys.
         """
         return {
-            "n_in": 8,
             "n_h": self.hidden_size,
-            "n_out": 4,
             "activation": self.activation,
         }
 

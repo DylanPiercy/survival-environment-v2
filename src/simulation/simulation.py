@@ -176,12 +176,7 @@ def _step_agent(
         if settings.use_neural_network
         else agent.make_random_decision(track, iteration)
     )
-    if settings.use_physics:
-        _ = apply_step(agent, track, decision)
-    else:
-        agent.update(decision)
-        state.current_speed = max(0.0, state.current_speed)
-        state.fuel_tank_volume = max(0.0, state.fuel_tank_volume)
+    _ = apply_step(agent, track, decision, use_physics=settings.use_physics)
 
     end = state.location
 

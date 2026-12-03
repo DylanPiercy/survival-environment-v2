@@ -2,9 +2,11 @@
 
 import random
 from collections.abc import Mapping
+from math import atan2, degrees, hypot
+from typing import ClassVar, cast
 
 import numpy as np
-from numpy.typing import ArrayLike, NDArray
+from numpy.typing import ArrayLike
 
 from agent.models import AgentAttributes, AgentState
 from agent.sensors import get_nearby_locations, get_vision_vectors
@@ -14,6 +16,9 @@ from neural_network.neural_network import FeedForwardNeuralNetwork
 
 class Car:
     """A racing agent with inherited attributes, runtime state and a brain."""
+
+    INPUT_SIZE: ClassVar[int] = 8
+    OUTPUT_SIZE: ClassVar[int] = 2
 
     def __init__(
         self, attributes: AgentAttributes, brain: FeedForwardNeuralNetwork
@@ -26,10 +31,10 @@ class Car:
 
         Raises:
             ValueError: If the network does not accept eight sensor inputs
-                and produce four movement outputs.
+                and produce two control outputs.
         """
-        if brain.n_inputs != 8 or brain.n_outputs != 4:
-            raise ValueError("A car requires eight network inputs and four outputs.")
+        if brain.n_inputs != self.INPUT_SIZE or brain.n_outputs != self.OUTPUT_SIZE:
+            raise ValueError("A car requires eight network inputs and two outputs.")
         self.attributes = attributes.model_copy(deep=True)
         self.brain = brain
         self.state = AgentState(fuel_tank_volume=self.attributes.start_fuel_vol)
@@ -60,47 +65,36 @@ class Car:
         self.state.location = location
         self.state.prev_location.append(location.copy())
 
-    def update(self, move: ArrayLike) -> None:
-        """Apply movement and update the legacy speed and fuel calculations.
-
-        Args:
-            move: Four movement components ordered left, right, up and down.
-
-        Raises:
-            ValueError: If the movement is invalid or the agent has no position.
-        """
-        location = self._require_location()
-        movement = np.asarray(move, dtype=np.float64)
-        if movement.shape != (4,) or not np.all(np.isfinite(movement)):
-            raise ValueError("Expected four finite movement components.")
-        left, right, up, down = map(float, movement)
-        self.update_coordinates([location[0] - left + right, location[1] - up + down])
-        self.state.current_speed += up - down
-        self.state.fuel_tank_volume -= left + right + up + down
-
-    def make_decision(self, environment: Track) -> NDArray[np.float64]:
-        """Generate movement from the neural network's sensor observations.
+    def make_decision(self, environment: Track) -> tuple[float, float]:
+        """Generate signed steering and acceleration controls from observations.
 
         Args:
             environment: Track being observed.
 
         Returns:
-            Four rounded movement components ordered left, right, up and down.
+            Steering and acceleration/braking commands in [-1, 1]. Negative
+            steering turns left, positive steering turns right. Positive
+            acceleration increases speed, negative acceleration brakes, and
+            zero maintains speed.
         """
         observations = get_vision_vectors(environment, self._require_location())
         output = self.brain(observations)
-        return np.round(output[0] * self.attributes.view_range)
+        steering = float(cast(np.float64, output[0, 0])) * 2.0 - 1.0
+        acceleration = float(cast(np.float64, output[0, 1])) * 2.0 - 1.0
+        return steering, acceleration
 
-    def make_random_decision(self, environment: Track, iteration: int) -> list[int]:
-        """Choose a valid nearby destination using the legacy random policy.
+    def make_random_decision(
+        self, environment: Track, iteration: int
+    ) -> tuple[float, float]:
+        """Convert a randomly selected nearby destination into vehicle controls.
 
         Args:
             environment: Track being observed.
             iteration: Current simulation iteration, starting at zero.
 
         Returns:
-            Four movement components ordered left, right, up and down.
-            A stationary move is returned if no destination is available.
+            Steering and acceleration/braking commands in [-1, 1]. If no
+            nearby destination exists, request maximum braking.
         """
         location = self._require_location()
         destinations = get_nearby_locations(
@@ -110,16 +104,25 @@ class Car:
             initial_step=iteration == 0,
         )
         if not destinations:
-            return [0, 0, 0, 0]
+            return 0.0, -1.0
+
         destination = random.choice(destinations)
-        first_delta = destination[0] - location[0]
-        second_delta = destination[1] - location[1]
-        return [
-            max(-first_delta, 0),
-            max(first_delta, 0),
-            max(-second_delta, 0),
-            max(second_delta, 0),
-        ]
+        row_delta = destination[0] - location[0]
+        column_delta = destination[1] - location[1]
+        target_heading = degrees(atan2(column_delta, row_delta)) % 360
+        heading_delta = (target_heading - self.state.current_heading + 180) % 360 - 180
+        # The row-column heading convention increases counterclockwise.
+        steering = -heading_delta / self.attributes.max_steering_angle
+        steering = max(-1.0, min(1.0, steering))
+
+        target_speed = min(hypot(row_delta, column_delta), self.attributes.top_speed)
+        speed_delta = target_speed - self.state.current_speed
+        if speed_delta >= 0:
+            acceleration = speed_delta / self.attributes.max_acceleration
+        else:
+            braking_capacity = self.state.current_speed * self.attributes.max_braking
+            acceleration = speed_delta / braking_capacity
+        return steering, max(-1.0, min(1.0, acceleration))
 
     def speed_up(self, acceleration: float) -> None:
         """Increase speed and consume fuel by the supplied acceleration.
@@ -172,8 +175,8 @@ def create_random_car(config: Mapping[str, int | str]) -> Car:
     """Create an agent with random inherited characteristics and a new network.
 
     Args:
-        config: Network settings using the legacy n_in, n_h, n_out and
-            activation keys.
+        config: Hidden-layer size (n_h) and activation function. The input
+            and output sizes are fixed by the car.
 
     Returns:
         A newly initialised car with the legacy initial speed.
@@ -193,9 +196,9 @@ def create_random_car(config: Mapping[str, int | str]) -> Car:
         wheel_base=random.randint(1, 6),
     )
     brain = FeedForwardNeuralNetwork(
-        int(config["n_in"]),
+        Car.INPUT_SIZE,
         int(config["n_h"]),
-        int(config["n_out"]),
+        Car.OUTPUT_SIZE,
         activation=str(config["activation"]),
     )
     car = Car(attributes, brain)
