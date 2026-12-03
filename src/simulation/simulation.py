@@ -13,7 +13,7 @@ from config import Config, SimulationConfig
 from environment import Track
 from genetics import generate_population, new_generation
 from physics import apply_step
-from simulation.fitness import update_fitness
+from simulation.fitness import apply_collision_penalty, update_fitness
 from simulation.models import (
     AgentAttributesSnapshot,
     AgentResult,
@@ -185,6 +185,7 @@ def _step_agent(
         _ = state.prev_location.pop()
         state.has_crashed = True
         state.current_speed = 0.0
+        apply_collision_penalty(state)
         return
 
     update_fitness(state, track, start, end)
