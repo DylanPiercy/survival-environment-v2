@@ -1,7 +1,9 @@
 """Environmental observations used by agent decision-making."""
 
+from collections import OrderedDict
 from collections.abc import Sequence
 from math import cos, inf, isclose, isfinite, radians, sin
+from weakref import WeakKeyDictionary
 
 import numpy as np
 from numpy.typing import NDArray
@@ -9,6 +11,14 @@ from numpy.typing import NDArray
 from environment import Track, pixel_coordinates
 
 _MAX_SENSOR_RANGE = 200
+_MAX_CACHE_ENTRIES = 16_384
+
+# Track data is immutable. Weak keys allow unused tracks and caches to expire.
+type _SensorPose = tuple[float, float, float]
+type _SensorReadings = tuple[float, ...]
+_sensor_caches: WeakKeyDictionary[Track, OrderedDict[_SensorPose, _SensorReadings]] = (
+    WeakKeyDictionary()
+)
 # Heading increases counterclockwise in the row-column convention.
 _SENSOR_OFFSETS = (0, -45, -90, -135, -180, -225, -270, -315)
 
@@ -94,6 +104,40 @@ def _measure_distance(
             return distance
 
 
+def _get_cached_readings(
+    environment: Track, location: Sequence[float], heading: float
+) -> _SensorReadings:
+    """Retrieve or calculate sensor readings for an exact vehicle pose.
+
+    Args:
+        environment: Immutable track being observed.
+        location: Valid continuous row-column position.
+        heading: Finite vehicle heading in degrees.
+
+    Returns:
+        Immutable normalised sensor readings in vehicle-relative order.
+    """
+    pose = (float(location[0]), float(location[1]), float(heading))
+    cache = _sensor_caches.get(environment)
+    if cache is None:
+        cache = OrderedDict()
+        _sensor_caches[environment] = cache
+
+    readings = cache.get(pose)
+    if readings is not None:
+        cache.move_to_end(pose)
+        return readings
+
+    readings = tuple(
+        _measure_distance(environment, pose[:2], pose[2] + offset) / _MAX_SENSOR_RANGE
+        for offset in _SENSOR_OFFSETS
+    )
+    cache[pose] = readings
+    if len(cache) > _MAX_CACHE_ENTRIES:
+        _ = cache.popitem(last=False)
+    return readings
+
+
 def get_vision_vectors(
     environment: Track, location: Sequence[float], heading: float
 ) -> NDArray[np.float64]:
@@ -118,10 +162,7 @@ def get_vision_vectors(
     if not isfinite(heading):
         raise ValueError("Sensor heading must be finite.")
 
-    distances = [
-        _measure_distance(environment, location, heading + offset) / _MAX_SENSOR_RANGE
-        for offset in _SENSOR_OFFSETS
-    ]
+    distances = _get_cached_readings(environment, location, heading)
     return np.asarray(distances, dtype=np.float64).reshape(1, -1)
 
 
