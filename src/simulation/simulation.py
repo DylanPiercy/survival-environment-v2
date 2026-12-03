@@ -1,6 +1,7 @@
 """Coordinate agent movement, evaluation and population evolution."""
 
 from collections.abc import Callable, Sequence
+from math import atan2, degrees, hypot
 from statistics import fmean
 from time import perf_counter
 
@@ -47,12 +48,14 @@ def run_simulation(
         settings.population_size, config.neural_network.population_settings()
     )
     results: list[GenerationResult] = []
+    start_position, start_heading = _get_starting_pose(track)
 
     for generation in range(1, settings.generations + 1):
         generation_started = perf_counter()
         for agent in population:
             agent.reset()
-            agent.update_coordinates(track.pick_start(rng))
+            agent.update_coordinates(start_position)
+            agent.state.current_heading = start_heading
 
         iterations = _run_generation(
             population, track, settings, generation, show_progress
@@ -85,6 +88,30 @@ def run_simulation(
         best_generation=best.generation,
         elapsed_seconds=perf_counter() - started,
     )
+
+
+def _get_starting_pose(track: Track) -> tuple[tuple[int, int], float]:
+    """Determine a consistent starting position and heading for the track.
+
+    Args:
+        track: Racing environment containing the start and first checkpoint.
+
+    Returns:
+        A start-line pixel nearest its centre and a heading towards the first
+        checkpoint, in the physics engine's row-column angle convention.
+    """
+    start_center = track.checkpoint_centers[0]
+    start_position = min(
+        track.start_line,
+        key=lambda position: hypot(
+            position[0] - start_center[0], position[1] - start_center[1]
+        ),
+    )
+    first_checkpoint = track.checkpoint_centers[1]
+    row_delta = first_checkpoint[0] - start_position[0]
+    column_delta = first_checkpoint[1] - start_position[1]
+    start_heading = degrees(atan2(column_delta, row_delta)) % 360
+    return start_position, start_heading
 
 
 def _run_generation(
