@@ -28,6 +28,9 @@ def run_simulation(
     *,
     show_progress: bool = True,
     on_generation: Callable[[GenerationResult], None] | None = None,
+    on_iteration: Callable[[int, int, Sequence[Car]], None] | None = None,
+    should_continue: Callable[[], bool] | None = None,
+    retain_routes: bool | None = None,
 ) -> SimulationResult:
     """Train successive populations on a shared, immutable track.
 
@@ -35,7 +38,10 @@ def run_simulation(
         config: Validated application settings.
         track: Environment used by all generations.
         show_progress: Whether to display iteration progress bars.
-        on_generation: Optional callback receiving each completed result.
+        on_generation: Optional callback receiving each completed or stopped result.
+        on_iteration: Observer called at placement and after each iteration.
+        should_continue: Cooperative pause/stop check at iteration boundaries.
+        retain_routes: Override retention of all routes in returned results.
 
     Returns:
         Historical statistics and the best evaluated agent snapshot.
@@ -48,6 +54,11 @@ def run_simulation(
         settings.population_size, config.neural_network.population_settings()
     )
     results: list[GenerationResult] = []
+    keep_routes = (
+        config.visualisation.show_environment
+        if retain_routes is None
+        else retain_routes
+    )
     start_position, start_heading = _get_starting_pose(track)
 
     for generation in range(1, settings.generations + 1):
@@ -58,19 +69,27 @@ def run_simulation(
             agent.state.current_heading = start_heading
 
         iterations = _run_generation(
-            population, track, settings, generation, show_progress
+            population,
+            track,
+            settings,
+            generation,
+            show_progress,
+            on_iteration=on_iteration,
+            should_continue=should_continue,
         )
         result = _record_generation(
             population,
             generation,
             iterations,
             perf_counter() - generation_started,
-            retain_routes=config.visualisation.show_environment,
+            retain_routes=keep_routes,
         )
         results.append(result)
         if on_generation is not None:
             on_generation(result)
 
+        if should_continue is not None and not should_continue():
+            break
         if generation < settings.generations:
             population = new_generation(
                 population,
@@ -120,6 +139,9 @@ def _run_generation(
     settings: SimulationConfig,
     generation: int,
     show_progress: bool,
+    *,
+    on_iteration: Callable[[int, int, Sequence[Car]], None] | None = None,
+    should_continue: Callable[[], bool] | None = None,
 ) -> int:
     """Run active agents until termination or the configured iteration limit.
 
@@ -129,17 +151,23 @@ def _run_generation(
         settings: Movement and iteration settings.
         generation: One-based generation number.
         show_progress: Whether to display a progress bar.
+        on_iteration: Observer of the current population.
+        should_continue: Cooperative execution control.
 
     Returns:
         Number of completed simulation iterations.
     """
     active = list(population)
     iterations = 0
+    if on_iteration is not None:
+        on_iteration(generation, iterations, population)
     for iteration in tqdm(
         range(settings.max_iterations),
         desc=f"Generation {generation}",
         disable=not show_progress,
     ):
+        if should_continue is not None and not should_continue():
+            break
         for agent in active:
             _step_agent(agent, track, settings, iteration)
         iterations += 1
@@ -152,6 +180,8 @@ def _run_generation(
                 or agent.state.is_stationary
             )
         ]
+        if on_iteration is not None:
+            on_iteration(generation, iterations, population)
         if not active:
             break
     return iterations
