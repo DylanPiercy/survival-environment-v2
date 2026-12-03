@@ -92,9 +92,14 @@ def _show_results(
         plt.show()  # pyright: ignore[reportUnknownMemberType]
 
 
-if __name__ == "__main__":
+def cli() -> None:
+    """Parse command-line arguments and launch the simulation."""
     parser = ArgumentParser(description=__doc__)
     _ = parser.add_argument(
         "--config", default="config.yml", help="Path to YAML configuration"
     )
     _ = main(cast(str, parser.parse_args().config))
+
+
+if __name__ == "__main__":
+    cli()

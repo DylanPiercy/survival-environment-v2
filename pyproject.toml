@@ -18,7 +18,7 @@ dependencies = [
 ]
 
 [project.scripts]
-survival-environment = "main:main"
+survival-environment = "main:cli"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
