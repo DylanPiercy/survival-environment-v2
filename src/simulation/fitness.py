@@ -2,11 +2,12 @@
 
 from collections.abc import Sequence
 from functools import lru_cache
-from heapq import heappop, heappush
+from heapq import heapify, heappop, heappush
 from math import inf, isfinite, sqrt
 from typing import cast
 
 import numpy as np
+from numba import njit
 from numpy.typing import NDArray
 
 from agent import AgentState
@@ -17,35 +18,27 @@ _COLLISION_PENALTY = 0.1
 _DIAGONAL_COST = sqrt(2.0)
 
 
-def _distance_field(
-    track: Track, previous_marker: int, target_marker: int
-) -> NDArray[np.float32]:
-    """Calculate shortest traversable distances to the next marker.
+@njit(cache=True)
+def _shortest_distances(
+    allowed: NDArray[np.bool_],
+    target_indices: NDArray[np.intp],
+    stride: int,
+) -> NDArray[np.float64]:
+    """Calculate shortest distances using a compiled multi-source Dijkstra search.
 
     Args:
-        track: Racing environment.
-        previous_marker: Pixel code of the preceding race marker.
-        target_marker: Pixel code of the next required race marker.
+        allowed: Flattened traversable grid padded by a one-pixel wall.
+        target_indices: Sorted flattened indices of the destination marker.
+        stride: Width of the padded grid.
 
     Returns:
-        Grid of distances in pixels; unreachable cells contain infinity.
+        Flattened float64 distance field, including the padded boundary.
     """
-    pixels = track.env
-    markers = (pixels >= TrackPixel.START) & (pixels <= TrackPixel.FINISH)
-    traversable = (pixels != TrackPixel.OUT_OF_BOUNDS) & (
-        ~markers | (pixels == previous_marker) | (pixels == target_marker)
-    )
-    # Pad with walls to simplify neighbour checks at image boundaries.
-    stride = track.width + 2
-    allowed = cast(
-        list[bool], np.pad(traversable, 1, constant_values=False).ravel().tolist()
-    )
-    distances = [inf] * len(allowed)
-    frontier: list[tuple[float, int]] = []
-    for row, column in track.get_value_locations(target_marker):
-        index = (row + 1) * stride + column + 1
+    distances = np.full(allowed.size, inf, dtype=np.float64)
+    frontier = [(0.0, int(index)) for index in target_indices]
+    heapify(frontier)
+    for index in target_indices:
         distances[index] = 0.0
-        heappush(frontier, (0.0, index))
 
     cardinal_offsets = (-stride, stride, -1, 1)
     diagonal_offsets = ((-stride, -1), (-stride, 1), (stride, -1), (stride, 1))
@@ -71,7 +64,34 @@ def _distance_field(
             ):
                 distances[neighbour] = candidate
                 heappush(frontier, (candidate, neighbour))
+    return distances
 
+
+def _distance_field(
+    track: Track, previous_marker: int, target_marker: int
+) -> NDArray[np.float32]:
+    """Calculate shortest traversable distances to the next marker.
+
+    Args:
+        track: Racing environment.
+        previous_marker: Pixel code of the preceding race marker.
+        target_marker: Pixel code of the next required race marker.
+
+    Returns:
+        Grid of distances in pixels; unreachable cells contain infinity.
+    """
+    pixels = track.env
+    markers = (pixels >= TrackPixel.START) & (pixels <= TrackPixel.FINISH)
+    traversable = (pixels != TrackPixel.OUT_OF_BOUNDS) & (
+        ~markers | (pixels == previous_marker) | (pixels == target_marker)
+    )
+    # Pad with walls to simplify neighbour checks at image boundaries.
+    stride = track.width + 2
+    allowed = np.pad(traversable, 1, constant_values=False).ravel()
+    target_indices = np.flatnonzero(
+        np.pad(pixels == target_marker, 1, constant_values=False).ravel()
+    )
+    distances = _shortest_distances(allowed, target_indices, stride)
     field = (
         np.asarray(distances, dtype=np.float32)
         .reshape(track.height + 2, stride)[1:-1, 1:-1]

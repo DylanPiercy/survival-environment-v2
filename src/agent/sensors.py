@@ -2,10 +2,11 @@
 
 from collections import OrderedDict
 from collections.abc import Sequence
-from math import cos, inf, isclose, isfinite, radians, sin
+from math import cos, floor, inf, isfinite, radians, sin
 from weakref import WeakKeyDictionary
 
 import numpy as np
+from numba import njit
 from numpy.typing import NDArray
 
 from environment import Track, pixel_coordinates
@@ -36,6 +37,7 @@ def _is_valid_location(environment: Track, location: Sequence[float]) -> bool:
     return environment.is_location_valid(location)
 
 
+@njit(cache=True)
 def _axis_traversal(
     position: float, pixel: int, component: float
 ) -> tuple[int, float, float]:
@@ -58,35 +60,62 @@ def _axis_traversal(
     return step, max(0.0, (boundary - position) / component), interval
 
 
-def _measure_distance(
-    environment: Track, location: Sequence[float], heading: float
+@njit(cache=True)
+def _is_traversable_pixel(pixels: NDArray[np.uint8], row: int, column: int) -> bool:
+    """Check a grid cell without allocating a Python coordinate or Track object."""
+    return (
+        0 <= row < pixels.shape[0]
+        and 0 <= column < pixels.shape[1]
+        and pixels[row, column] != 0
+    )
+
+
+@njit(cache=True)
+def _measure_distance_kernel(
+    pixels: NDArray[np.uint8],
+    row_position: float,
+    column_position: float,
+    heading: float,
+    maximum_range: int,
 ) -> float:
-    """Measure distance from a continuous position to the first blocked cell.
+    """Trace a continuous ray through the grid using compiled numeric loops.
 
     Args:
-        environment: Track being observed.
-        location: Continuous starting position in row-column order.
-        heading: Ray direction in degrees using the physics convention.
+        pixels: Read-only track grid in row-column order.
+        row_position: Continuous row coordinate of the ray origin.
+        column_position: Continuous column coordinate of the ray origin.
+        heading: Ray direction in degrees.
+        maximum_range: Maximum distance in pixels.
 
     Returns:
-        Euclidean distance in pixels, capped at the maximum sensor range.
+        Distance to the first blocked pixel, capped at maximum range.
     """
     angle = radians(heading % 360.0)
-    row, column = pixel_coordinates(location)
-    row_step, row_boundary, row_interval = _axis_traversal(location[0], row, cos(angle))
+    row = floor(row_position + 0.5)
+    column = floor(column_position + 0.5)
+    row_step, row_boundary, row_interval = _axis_traversal(
+        row_position, row, cos(angle)
+    )
     column_step, column_boundary, column_interval = _axis_traversal(
-        location[1], column, sin(angle)
+        column_position, column, sin(angle)
     )
 
     while True:
         distance = min(row_boundary, column_boundary)
-        if distance >= _MAX_SENSOR_RANGE:
-            return float(_MAX_SENSOR_RANGE)
+        if distance >= maximum_range:
+            return float(maximum_range)
 
-        if isclose(row_boundary, column_boundary, rel_tol=1e-12, abs_tol=1e-12):
-            # A corner crossing must not see through diagonally touching walls.
-            if not _is_valid_location(environment, [row + row_step, column]) or not (
-                _is_valid_location(environment, [row, column + column_step])
+        # Equivalent to math.isclose for finite values; avoid inf comparisons
+        # treating axis-aligned rays as corner crossings.
+        corner = (
+            isfinite(row_boundary)
+            and isfinite(column_boundary)
+            and abs(row_boundary - column_boundary)
+            <= max(1e-12, 1e-12 * max(abs(row_boundary), abs(column_boundary)))
+        )
+        if corner:
+            if not _is_traversable_pixel(pixels, row + row_step, column) or not (
+                _is_traversable_pixel(pixels, row, column + column_step)
             ):
                 return distance
             row += row_step
@@ -100,8 +129,32 @@ def _measure_distance(
             column += column_step
             column_boundary += column_interval
 
-        if not _is_valid_location(environment, [row, column]):
+        if not _is_traversable_pixel(pixels, row, column):
             return distance
+
+
+def _measure_distance(
+    environment: Track, location: Sequence[float], heading: float
+) -> float:
+    """Measure a ray using the compiled grid traversal kernel.
+
+    Args:
+        environment: Track being observed.
+        location: Continuous starting position in row-column order.
+        heading: Ray direction in degrees using the physics convention.
+
+    Returns:
+        Euclidean distance in pixels, capped at the maximum sensor range.
+    """
+    return float(
+        _measure_distance_kernel(
+            environment.env,
+            float(location[0]),
+            float(location[1]),
+            float(heading),
+            _MAX_SENSOR_RANGE,
+        )
+    )
 
 
 def _get_cached_readings(
