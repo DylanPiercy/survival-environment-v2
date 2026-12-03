@@ -3,8 +3,10 @@
 from collections.abc import Mapping, Sequence
 from copy import deepcopy
 from math import isfinite
+from typing import cast
 
 import numpy as np
+from numpy.typing import NDArray
 
 from agent import AgentAttributes, Car, create_random_car
 from neural_network import FeedForwardNeuralNetwork
@@ -128,8 +130,10 @@ def _mutate(car: Car, intensity: float, rng: np.random.Generator) -> None:
         "max_steering_angle": (5.0, 1.0, 90.0),
     }
     for field, (variation, minimum, maximum) in mutation_ranges.items():
+        current_value = cast(float, attributes[field])
         change = rng.uniform(-variation, variation) * intensity
-        attributes[field] = float(np.clip(attributes[field] + change, minimum, maximum))
+
+        attributes[field] = min(max(current_value + change, minimum), maximum)
 
     fuel_scale = max(0.01, 1.0 + rng.uniform(-0.25, 0.25) * intensity)
     attributes["start_fuel_vol"] *= fuel_scale
@@ -193,13 +197,25 @@ def new_generation(
 
     while len(offspring) < len(population):
         if len(parents) > 1 and rng.random() < crossover_rate:
-            first_index, second_index = rng.choice(len(parents), size=2, replace=False)
-            child = _crossover(parents[first_index], parents[second_index], rng)
+            parent_indices = cast(
+                NDArray[np.intp],
+                rng.choice(len(parents), size=2, replace=False),
+            )
+
+            first_index = cast(np.intp, parent_indices[0])
+            second_index = cast(np.intp, parent_indices[1])
+
+            child = _crossover(
+                parents[int(first_index)],
+                parents[int(second_index)],
+                rng,
+            )
         else:
             child = _clone(parents[int(rng.integers(len(parents)))])
 
         if mutation_intensity > 0 and rng.random() < mutation_rate:
             _mutate(child, mutation_intensity, rng)
+
         offspring.append(child)
 
     return offspring
