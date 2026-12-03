@@ -1,158 +1,107 @@
 # Survival Environment
 
-A Python racing simulation that uses genetic algorithms to evolve agents and their feedforward neural networks on custom image-based tracks.
-
-## Features
-
-- Eight directional distance sensors and four movement outputs, with a configurable hidden layer.
-- Fitness-based parent selection, crossover, mutation and elitism.
-- Optional vehicle physics incorporating acceleration, braking, steering and surface friction.
-- BMP and PNG tracks with ordered checkpoints, finish detection and full-path collision checks.
-- YAML configuration validated using Pydantic.
-- Matplotlib visualisations of agent routes and generation performance.
-
-## Requirements
-
-- Python 3.15 or later.
-- [uv](https://docs.astral.sh/uv/) for environment and dependency management.
-- A graphical environment if interactive plots are enabled.
+A neural-network and genetic-algorithm racing simulation with an integrated desktop dashboard, live training updates, persistent run archives and historical replay.
 
 ## Setup
 
-Install uv using Homebrew on Linux or macOS:
-
-```bash
-brew install uv
-```
-
-For other platforms, see the [uv installation guide](https://docs.astral.sh/uv/getting-started/installation/).
-
-From the repository root:
+Requires Python 3.15 and uv. The Qt dashboard uses PySide6 Essentials 6.12 or newer. A working graphical desktop is required for GUI mode.
 
 ```bash
 uv python install 3.15
-uv sync --locked
+uv sync
 ```
 
-uv creates the virtual environment and installs dependencies from `pyproject.toml` and `uv.lock`. Manual activation is not required. If the lockfile has not yet been generated, run `uv sync` instead and commit the resulting `uv.lock`.
+Run `uv sync` rather than `uv sync --locked` the first time because the dependency specification has changed. Commit the updated `uv.lock` generated on your machine.
 
-## Running the Simulation
+The supplied `config.example.yml` and `tracks/training_track.bmp` are ready to use. To preserve your own simulation settings, merge just the `visualisation` and `persistence` sections into your existing `config.yml` instead of replacing it.
 
-From the repository root, run:
+## Commands
 
 ```bash
+# New training run with live dashboard
+uv run survival-environment --config config.example.yml
+
+# New run using your existing config.yml
 uv run survival-environment
+
+# Train and save without a GUI
+uv run survival-environment --headless --config config.example.yml
+
+# View a previous run without starting training
+uv run survival-environment --view runs/<run-directory>
 ```
 
-To use a different configuration file:
+Use a small population and iteration count for a first smoke test. `--view` uses the configuration and copied track in the run directory. The dashboard never starts training in view mode.
 
-```bash
-uv run survival-environment --config path/to/config.yml
-```
+## Dashboard
 
-Alternatively, run the Python entry point directly:
+- **Generation Viewer:** track with selectable best/top ten/all/individual agents, route overlays, sensor rays, pan/zoom, fitness distribution, status counts, generation navigation, and a recorded-iteration replay slider. Follow mode switches to the latest generation automatically. Turning it off keeps the chosen historical generation and iteration stable as training continues. Historical best/top-ten selections use final fitness so the same agents remain selected throughout playback.
+- **Overall Statistics:** highest, average and best-ever fitness; fitness quantiles; agent outcomes; checkpoint progression; generation duration; iteration counts. A running generation is provisional until committed.
+- **Configuration:** read-only effective configuration used for the archived run.
+- **Controls:** pause/resume an active worker, stop and save a partial generation, or save a portable copy of committed results. Closing a training window asks whether to stop and save first. Closing a historical window does not change the archived run.
 
-```bash
-uv run python src/main.py
-```
-
-Generation statistics are printed during training. Requested plots are displayed after training completes.
+Training runs in a separate spawned process. Live frames are published at a maximum of `refresh_rate` updates per second, while live charts are throttled to approximately two updates per second. The queue is bounded and disposable; saved replay samples do not depend on the live queue. Large all-agent overlays are downsampled for display only. Pause/stop requests are cooperative at iteration boundaries; expensive track preprocessing or an in-progress iteration may take time to finish. Generation durations include paused wall-clock time.
 
 ## Configuration
 
-Edit `config.yml` in the repository root. Relative track paths are resolved against the directory containing the YAML file. Omitted settings use the defaults defined in `src/config/models.py`.
-
-The following example shows the current model defaults. Reduce population size, generations and iterations for quick development runs.
-
 ```yaml
-simulation:
-  population_size: 500
-  generations: 20
-  max_iterations: 1000
-  use_neural_network: true
-  use_physics: true
-
-neural_network:
-  hidden_size: 16
-  activation: relu
-
-genetics:
-  keep_percentage: 40
-  crossover_rate: 0.5
-  mutation_intensity: 0.1
-  mutation_rate: 0.03
-
-environment:
-  track_path: main_test_track.bmp
-
 visualisation:
-  show_graphs: true
-  show_best_per_generation: true
-  show_overall_best: true
-  show_environment: false
+  enabled: true
+  live_updates: true
+  refresh_rate: 10
+
+persistence:
+  enabled: true
+  output_directory: runs
+  save_agent_routes: true
+  save_population: true
+  recording_interval: 5
 ```
 
-- `keep_percentage` is a percentage in (0, 100]; crossover and mutation rates are probabilities between 0 and 1.
-- `mutation_intensity` controls Gaussian neural parameter noise and the scale of physical attribute changes.
-- Input and output sizes are fixed at eight and four respectively.
-- Disable all four visualisation settings for a headless run. Enabling `show_environment` retains all agent routes and can increase memory usage considerably.
+Relative track and output-directory paths are resolved against the configuration file's directory. The old `show_graphs`, `show_best_per_generation`, `show_overall_best` and `show_environment` keys are accepted for compatibility but no longer control the dashboard. Use `visualisation.enabled: false` or `--headless` instead.
 
-## Creating Tracks
+`recording_interval` controls replay sampling independently of wall-clock rendering. The first and last frame are always stored when route recording is enabled. Set it to `1` for every iteration. The generation winner's full route is always retained. Disabling `save_agent_routes` retains the final frame and winner's full route only; other agents cannot be replayed. Disabling `save_population` omits neural-network weights, biases and inherited vehicle characteristics. These arrays are for analysis, not recovery of interrupted training.
 
-Create a lossless BMP or PNG image using Microsoft Paint or another image editor. The loader reads the red channel as an exact 8-bit pixel code. Grayscale colours with matching RGB values are a convenient way to specify the codes.
+Disabling `persistence.enabled` uses a temporary archive while the dashboard is open; it is deleted on exit. Save a copy before closing if you want to retain it.
 
-| Pixel value | Meaning |
-| --- | --- |
-| 0 | Wall / out of bounds |
-| 1 | Dry surface |
-| 2 | Wet surface |
-| 3 | Snow |
-| 4 | Ice |
-| 200 | Start line |
-| 201–210 | Checkpoints 1–10 |
-| 211 | Finish line |
-| 255 | Standard road |
-
-Every track must contain the start line, all ten checkpoints and the finish line. Other pixel values are rejected. Avoid antialiasing and lossy compression. Set `environment.track_path` to the image location.
-
-## Repository Structure
+## Run Archive Format
 
 ```text
-survival-environment/
-├── src/
-│   ├── agent/             # Agent behaviour, models and sensors
-│   ├── neural_network/    # Feedforward network and activations
-│   ├── environment/       # Track models, loading and collision detection
-│   ├── genetics/          # Population evolution
-│   ├── physics/           # Vehicle movement calculations
-│   ├── config/            # YAML loading and validated settings
-│   ├── simulation/        # Training lifecycle, fitness and result models
-│   ├── visualisation/     # Track and statistics renderers
-│   └── main.py            # Application entry point
-├── config.yml
-├── main_test_track.bmp    # Example track path; configurable
-├── .gitignore
-├── .python-version
-├── pyproject.toml
-├── README.md
-└── uv.lock
+runs/<timestamp>_<unique-id>/
+├── config.yml           # effective configuration, portable track reference
+├── source.json          # original track path
+├── metadata.json        # format version, lifecycle state and error information
+├── track.bmp            # independent lossless copy of the input track
+├── statistics.json      # committed generation summaries
+└── generations/
+    ├── generation_0001.npz
+    └── generation_0002.npz
 ```
 
-Generated `.venv/`, `__pycache__/` and `*.egg-info/` directories should not be committed.
+The compressed NPZ generation file contains iterations, elapsed seconds, row-column positions, headings, speeds, fitness, statuses, checkpoint counts, the full winner route and optional neural-network/population attributes. Agent indices are stable within each generation. Position, heading and fitness are stored as float64. Replay arrays can be read using `numpy.load(..., allow_pickle=False)`.
 
-## Development
+Generation files are atomically published before their summaries become visible. Readers only open committed generations. An ordinary Stop or confirmed window close saves the partial generation, labelled `partial`. A process crash or forced termination can lose the current uncommitted generation but does not invalidate previously committed ones. A standalone viewer of a run left with `running` metadata cannot determine whether its original process still exists. Saving a copy during training exports only committed generations and marks the copy interrupted. Interrupted training cannot be resumed; there is no `--resume` command.
 
-Add or remove dependencies with `uv add <package>` or `uv remove <package>`. Commit changes to both `pyproject.toml` and `uv.lock`.
+## Source Layout
 
-If the project's test suite is present, run it from the repository root:
+```text
+src/
+├── agent/
+├── config/
+├── environment/
+├── genetics/
+├── neural_network/
+├── physics/
+├── persistence/           # archive models, writer, reader
+├── simulation/            # engine, fitness, result models, worker
+├── visualisation/         # dashboard, generation viewer, embedded renderers
+└── main.py                # CLI and run orchestration
+```
+
+## Tests
 
 ```bash
-uv run python -m unittest discover -s tests
+uv run --with pytest python -m pytest -q tests
 ```
 
-## Current Limitations
-
-- Physics uses approximate simulation units and integer pixel positions, rather than a calibrated vehicle model.
-- Fitness uses sequential checkpoint completion and straight-line proximity to the next checkpoint; completing the race awards 11 points. It is not a measurement of distance travelled along the track.
-- Training is stochastic; there is no complete run-level seed or saved neural network checkpoint interface yet.
-- Full-scale training and Python 3.15 integration still require verification.
+The Qt smoke test uses an offscreen platform and is skipped if PySide6 is unavailable. The remaining tests exercise persistence, process spawning, simulation, rendering, fitness, genetics, sensors, configuration and track validation. For interactive GUI testing, run a small training configuration on your desktop.
