@@ -36,3 +36,8 @@ src.zip
 
 # Temporary files
 *.egg-info/
+
+# Output files
+output/
+runs/
+run/
