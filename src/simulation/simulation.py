@@ -157,8 +157,7 @@ def _step_agent(
         state.fuel_tank_volume = max(0.0, state.fuel_tank_volume)
 
     end = state.location
-    if end is None:
-        raise RuntimeError("Movement did not produce a location.")
+
     if not track.is_move_valid(start, end):
         state.location = start
         _ = state.prev_location.pop()
