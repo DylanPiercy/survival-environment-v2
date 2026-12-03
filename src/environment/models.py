@@ -1,10 +1,13 @@
 """Validated data and pixel conventions for racing tracks."""
 
 from enum import IntEnum
+from typing import ClassVar
 
 import numpy as np
 from numpy.typing import NDArray
 from pydantic import BaseModel, ConfigDict, field_validator
+
+from environment.track_validation import validate_marker_connectivity
 
 
 class TrackPixel(IntEnum):
@@ -30,7 +33,7 @@ class TrackData(BaseModel):
         pixels: Two-dimensional uint8 array indexed by row and column.
     """
 
-    model_config = ConfigDict(arbitrary_types_allowed=True, frozen=True, extra="forbid")
+    model_config: ClassVar[ConfigDict] = ConfigDict(arbitrary_types_allowed=True, frozen=True, extra="forbid")
 
     pixels: NDArray[np.uint8]
 
@@ -46,7 +49,7 @@ class TrackData(BaseModel):
             Immutable copy of the validated grid.
 
         Raises:
-            ValueError: If the grid is invalid or required markers are missing.
+            ValueError: If the grid, required markers or race segments are invalid.
         """
         if pixels.ndim != 2 or pixels.size == 0 or pixels.dtype != np.uint8:
             raise ValueError("Track pixels must be a non-empty 2D uint8 array.")
@@ -59,6 +62,10 @@ class TrackData(BaseModel):
             raise ValueError(f"Unsupported track pixel values: {sorted(unknown_values)}.")
         if missing_values := required_values - present_values:
             raise ValueError(f"Missing track markers: {sorted(missing_values)}.")
+
+        validate_marker_connectivity(
+            pixels, (TrackPixel.START, *CHECKPOINT_VALUES, TrackPixel.FINISH)
+        )
 
         # A bytes-backed array cannot be made writable again by a caller.
         return np.frombuffer(pixels.tobytes(), dtype=np.uint8).reshape(pixels.shape)
