@@ -1,63 +1,123 @@
 """Environmental observations used by agent decision-making."""
 
+from math import cos, inf, isclose, isfinite, radians, sin
+
 import numpy as np
 from numpy.typing import NDArray
 
 from environment.environment import Track
 
 _MAX_SENSOR_RANGE = 200
-
-# Preserve the legacy sensor ordering and array-axis coordinate convention.
-_DIRECTIONS = (
-    (-1, 0), (-1, -1), (0, -1), (1, -1),
-    (1, 0), (1, 1), (0, 1), (-1, 1),
-)
+# Heading increases counterclockwise in the row-column convention.
+_SENSOR_OFFSETS = (0, -45, -90, -135, -180, -225, -270, -315)
 
 
 def _is_valid_location(environment: Track, location: list[int]) -> bool:
-    """Check a position without allowing the legacy track to clamp it."""
-    first_axis, second_axis = location
-    first_limit, second_limit = environment.env.shape
-    return (
-        0 <= first_axis < first_limit
-        and 0 <= second_axis < second_limit
-        and bool(environment.is_location_valid(location))
-    )
-
-
-def get_vision_vectors(
-    environment: Track, location: list[int]
-) -> NDArray[np.float64]:
-    """Measure normalised traversable distances along eight fixed directions.
+    """Return whether a pixel is within the traversable track.
 
     Args:
         environment: Track being observed.
-        location: Agent position in the track's array-axis coordinates.
+        location: Pixel in row-column order.
 
     Returns:
-        Array of shape (1, 8) containing distances in the range [0, 1].
-        Zero indicates an immediately blocked direction; one indicates
-        at least 200 traversable steps. Diagonal steps retain the legacy
-        counting convention.
+        Whether the pixel is traversable.
+    """
+    row, column = location
+    return (
+        0 <= row < environment.height
+        and 0 <= column < environment.width
+        and environment.is_location_valid(location)
+    )
+
+
+def _axis_traversal(component: float) -> tuple[int, float, float]:
+    """Calculate grid traversal parameters for one ray axis.
+
+    Args:
+        component: Row or column component of the unit ray direction.
+
+    Returns:
+        Pixel step, distance to the first cell boundary, and distance
+        between subsequent boundaries along this axis.
+    """
+    if abs(component) < 1e-12:
+        return 0, inf, inf
+    interval = 1.0 / abs(component)
+    return (1 if component > 0 else -1), interval / 2.0, interval
+
+
+def _measure_distance(
+    environment: Track, location: list[int], heading: float
+) -> float:
+    """Measure distance from a pixel centre to the first blocked cell.
+
+    Args:
+        environment: Track being observed.
+        location: Starting pixel in row-column order.
+        heading: Ray direction in degrees using the physics convention.
+
+    Returns:
+        Euclidean distance in pixels, capped at the maximum sensor range.
+    """
+    angle = radians(heading % 360.0)
+    row_step, row_boundary, row_interval = _axis_traversal(cos(angle))
+    column_step, column_boundary, column_interval = _axis_traversal(sin(angle))
+    row, column = location
+
+    while True:
+        distance = min(row_boundary, column_boundary)
+        if distance >= _MAX_SENSOR_RANGE:
+            return float(_MAX_SENSOR_RANGE)
+
+        if isclose(row_boundary, column_boundary, rel_tol=1e-12, abs_tol=1e-12):
+            # A corner crossing must not see through diagonally touching walls.
+            if not _is_valid_location(environment, [row + row_step, column]) or not (
+                _is_valid_location(environment, [row, column + column_step])
+            ):
+                return distance
+            row += row_step
+            column += column_step
+            row_boundary += row_interval
+            column_boundary += column_interval
+        elif row_boundary < column_boundary:
+            row += row_step
+            row_boundary += row_interval
+        else:
+            column += column_step
+            column_boundary += column_interval
+
+        if not _is_valid_location(environment, [row, column]):
+            return distance
+
+
+def get_vision_vectors(
+    environment: Track, location: list[int], heading: float
+) -> NDArray[np.float64]:
+    """Measure normalised distances along eight vehicle-relative rays.
+
+    Args:
+        environment: Track being observed.
+        location: Agent position in row-column order.
+        heading: Vehicle heading in degrees (zero is positive row; 90 is
+            positive column), matching the physics engine.
+
+    Returns:
+        Array of shape (1, 8), ordered front, front-right, right,
+        rear-right, rear, rear-left, left and front-left. Distances are
+        measured in pixels and normalised to the range [0, 1].
 
     Raises:
-        ValueError: If the starting position is not on the track.
+        ValueError: If the starting position or heading is invalid.
     """
     if not _is_valid_location(environment, location):
         raise ValueError("Cannot observe the track from an invalid location.")
+    if not isfinite(heading):
+        raise ValueError("Sensor heading must be finite.")
 
-    distances: list[float] = []
-    for first_step, second_step in _DIRECTIONS:
-        first_axis, second_axis = location
-        distance = 0
-        while distance < _MAX_SENSOR_RANGE and _is_valid_location(
-            environment, [first_axis + first_step, second_axis + second_step]
-        ):
-            first_axis += first_step
-            second_axis += second_step
-            distance += 1
-        distances.append(distance / _MAX_SENSOR_RANGE)
-
+    distances = [
+        _measure_distance(environment, location, heading + offset) / _MAX_SENSOR_RANGE
+        for offset in _SENSOR_OFFSETS
+    ]
     return np.asarray(distances, dtype=np.float64).reshape(1, -1)
 
 

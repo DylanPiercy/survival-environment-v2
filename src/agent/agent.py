@@ -17,7 +17,7 @@ from neural_network.neural_network import FeedForwardNeuralNetwork
 class Car:
     """A racing agent with inherited attributes, runtime state and a brain."""
 
-    INPUT_SIZE: ClassVar[int] = 8
+    INPUT_SIZE: ClassVar[int] = 9
     OUTPUT_SIZE: ClassVar[int] = 2
 
     def __init__(
@@ -30,11 +30,11 @@ class Car:
             brain: Neural network owned by this agent.
 
         Raises:
-            ValueError: If the network does not accept eight sensor inputs
+            ValueError: If the network does not accept eight sensor inputs and a speed input,
                 and produce two control outputs.
         """
         if brain.n_inputs != self.INPUT_SIZE or brain.n_outputs != self.OUTPUT_SIZE:
-            raise ValueError("A car requires eight network inputs and two outputs.")
+            raise ValueError("A car requires nine network inputs and two outputs.")
         self.attributes = attributes.model_copy(deep=True)
         self.brain = brain
         self.state = AgentState(fuel_tank_volume=self.attributes.start_fuel_vol)
@@ -66,7 +66,7 @@ class Car:
         self.state.prev_location.append(location.copy())
 
     def make_decision(self, environment: Track) -> tuple[float, float]:
-        """Generate signed steering and acceleration controls from observations.
+        """Generate signed controls from heading-relative sensors and speed.
 
         Args:
             environment: Track being observed.
@@ -77,7 +77,13 @@ class Car:
             acceleration increases speed, negative acceleration brakes, and
             zero maintains speed.
         """
-        observations = get_vision_vectors(environment, self._require_location())
+        sensor_distances = get_vision_vectors(
+            environment, self._require_location(), self.state.current_heading
+        )
+        normalised_speed = max(
+            0.0, min(1.0, self.state.current_speed / self.attributes.top_speed)
+        )
+        observations = np.concatenate((sensor_distances, [[normalised_speed]]), axis=1)
         output = self.brain(observations)
         steering = float(cast(np.float64, output[0, 0])) * 2.0 - 1.0
         acceleration = float(cast(np.float64, output[0, 1])) * 2.0 - 1.0
