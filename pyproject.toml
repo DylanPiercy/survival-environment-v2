@@ -9,14 +9,17 @@ description = "A genetic algorithm simulation of racing agents."
 readme = "README.md"
 requires-python = ">=3.15"
 dependencies = [
-    "numpy",
-    "matplotlib",
-    "scikit-image",
+    "numpy>=2.5.5,<3",
+    "matplotlib>=3.11.2,<4",
+    "scikit-image>=0.26,<0.27",
     "pydantic>=2,<3",
-    "pillow",
-    "PyYAML",
-    "tqdm",
+    "pillow>=13,<14",
+    "PyYAML>=6.0.4,<7",
+    "tqdm>=4.70.1,<5",
 ]
+
+[project.scripts]
+survival-environment = "main:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
