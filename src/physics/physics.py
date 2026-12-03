@@ -69,8 +69,9 @@ def _calculate_heading(
 
     # Bicycle-model curvature, additionally limited by lateral acceleration.
     steering_curvature = tan(radians(max_steering_angle)) / wheelbase
-    grip_curvature = traction / travel_distance**2
-    maximum_turn = degrees(min(steering_curvature, grip_curvature) * travel_distance)
+    steering_turn = steering_curvature * travel_distance
+    grip_turn = traction / travel_distance
+    maximum_turn = degrees(min(steering_turn, grip_turn))
     requested_turn = (requested_heading - current_heading + 180) % 360 - 180
     heading_change = max(-maximum_turn, min(requested_turn, maximum_turn))
     return (current_heading + heading_change) % 360
