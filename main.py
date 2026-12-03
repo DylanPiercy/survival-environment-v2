@@ -1,105 +1,95 @@
-"""Launch the survival environment using a YAML configuration file."""
+"""Train racing agents, or reopen a saved run in the unified dashboard."""
 
 from argparse import ArgumentParser
 from pathlib import Path
-from typing import cast
+from signal import SIGINT, signal
+from tempfile import TemporaryDirectory
+from threading import Event
 
-import matplotlib.pyplot as plt
-
-from config import VisualisationConfig, load_config
-from environment import Track
-from simulation import GenerationResult, SimulationResult, run_simulation
-from visualisation import render_statistics, render_track
+from config import Config, load_config
+from persistence import create_run, finish_run
+from simulation import execute_run
 
 
-def main(config_path: str | Path = "config.yml") -> SimulationResult:
-    """Load settings, execute training and display requested results.
+def _headless(config: Config, path: Path) -> None:
+    """Train without importing Qt, saving partial progress on Ctrl+C."""
+    pause = Event()
+    stop = Event()
 
-    Args:
-        config_path: YAML configuration file.
+    def request_stop(signum: int, frame: object) -> None:
+        stop.set()
+        print("\nStopping and saving current generation…", flush=True)
 
-    Returns:
-        Completed simulation results.
-    """
+    previous = signal(SIGINT, request_stop)
+    try:
+        result = execute_run(config, path, pause, stop, show_progress=True)
+        print(f"Total time: {result.elapsed_seconds:.2f}s")
+    finally:
+        signal(SIGINT, previous)
+
+
+def main(
+    config_path: str | Path = "config.yml", *, headless: bool = False
+) -> Path | None:
+    """Start a new run and return its archive path when persistence is enabled."""
     config = load_config(config_path)
-    track = Track(config.environment.track_path)
-    result = run_simulation(config, track, on_generation=_print_generation)
-    print(
-        f"Best fitness: {result.best_agent.fitness:.3f} (generation {result.best_generation})"
-    )
-    print(f"Total time: {result.elapsed_seconds:.2f}s")
-    _show_results(track, result, config.visualisation)
-    return result
+    use_gui = config.visualisation.enabled and not headless
+    if use_gui:
+        from visualisation.dashboard import launch_dashboard
 
+    def run(path: Path) -> None:
+        print(f"Run directory: {path}", flush=True)
+        try:
+            if use_gui:
+                launch_dashboard(path, config)
+            else:
+                _headless(config, path)
+        except BaseException as error:
+            from persistence.run_reader import RunReader
 
-def _print_generation(result: GenerationResult) -> None:
-    """Print statistics for a completed generation.
+            if RunReader(path).metadata().status == "running":
+                finish_run(path, "failed", f"{type(error).__name__}: {error}")
+            raise
 
-    Args:
-        result: Generation statistics.
-    """
-    print(
-        f"Generation {result.generation}:",
-        f"best={result.highest_fitness:.3f},",
-        f"average={result.average_fitness:.3f},",
-        f"finished={result.finished_agents},",
-        f"crashed={result.crashed_agents},",
-        f"stationary={result.stationary_agents},",
-        f"time={result.elapsed_seconds:.2f}s",
-    )
-
-
-def _show_results(
-    track: Track, result: SimulationResult, settings: VisualisationConfig
-) -> None:
-    """Render requested routes and statistics after training.
-
-    Args:
-        track: Original racing environment.
-        result: Completed simulation results.
-        settings: Visualisation options.
-    """
-    if settings.show_environment:
-        for generation in result.generations:
-            _ = render_track(
-                track,
-                generation.routes,
-                title=f"Generation {generation.generation} — all routes",
-            )
-    if settings.show_best_per_generation:
-        for generation in result.generations:
-            _ = render_track(
-                track,
-                (generation.best_agent.route,),
-                title=f"Generation {generation.generation} — best agent",
-            )
-    if settings.show_overall_best:
-        _ = render_track(track, (result.best_agent.route,), title="Overall best agent")
-    if settings.show_graphs:
-        _ = render_statistics(
-            [item.generation for item in result.generations],
-            [item.average_fitness for item in result.generations],
-            [item.highest_fitness for item in result.generations],
-            [item.finished_agents for item in result.generations],
-        )
-    if any(
-        (
-            settings.show_environment,
-            settings.show_best_per_generation,
-            settings.show_overall_best,
-            settings.show_graphs,
-        )
-    ):
-        plt.show()  # pyright: ignore[reportUnknownMemberType]
+    if config.persistence.enabled:
+        path = create_run(config)
+        run(path)
+        return path
+    # Historical navigation within the active window still requires temporary data.
+    with TemporaryDirectory(prefix="survival-environment-") as temporary:
+        run(create_run(config, Path(temporary)))
+    return None
 
 
 def cli() -> None:
-    """Parse command-line arguments and launch the simulation."""
+    """Parse mutually exclusive new-run and historical viewing modes."""
     parser = ArgumentParser(description=__doc__)
-    _ = parser.add_argument(
-        "--config", default="config.yml", help="Path to YAML configuration"
+    parser.add_argument(
+        "--config",
+        default=None,
+        help="Path to YAML configuration (default: config.yml)",
     )
-    _ = main(cast(str, parser.parse_args().config))
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--headless", action="store_true", help="Train without a dashboard"
+    )
+    mode.add_argument(
+        "--view",
+        type=Path,
+        metavar="RUN_DIRECTORY",
+        help="Reopen a saved run without training",
+    )
+    args = parser.parse_args()
+    if args.view is not None:
+        if args.config is not None:
+            parser.error(
+                "--config cannot be used with --view; the saved configuration is used."
+            )
+        from visualisation.dashboard import launch_dashboard
+
+        launch_dashboard(args.view.expanduser().resolve())
+    else:
+        main(args.config or "config.yml", headless=args.headless)
 
 
 if __name__ == "__main__":
