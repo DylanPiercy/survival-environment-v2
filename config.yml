@@ -1,7 +1,7 @@
 simulation:
-  population_size: 200
-  generations: 10
-  max_iterations: 500
+  population_size: 500
+  generations: 50
+  max_iterations: 2000
   stationary_iterations: 100
   stationary_distance: 1.0
   use_neural_network: true
@@ -18,12 +18,12 @@ genetics:
   mutation_rate: 0.1
 
 environment:
-  track_path: tracks/training_track.bmp
+  track_path: tracks/expert_track.bmp
 
 visualisation:
   enabled: true
   live_updates: true
-  refresh_rate: 10
+  refresh_rate: 30
 
 persistence:
   enabled: true
