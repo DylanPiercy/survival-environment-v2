@@ -25,3 +25,6 @@ py-modules = ["main"]
 [tool.setuptools.packages.find]
 where = ["src"]
 namespaces = false
+
+[tool.basedpyright]
+extraPaths = ["src"]
