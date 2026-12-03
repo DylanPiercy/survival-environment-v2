@@ -63,12 +63,26 @@ class EnvironmentConfig(_ConfigModel):
 
 
 class VisualisationConfig(_ConfigModel):
-    """Controls for displaying simulation results."""
+    """Dashboard and live refresh settings."""
 
-    show_graphs: bool = Field(default=True, strict=True)
-    show_best_per_generation: bool = Field(default=True, strict=True)
-    show_overall_best: bool = Field(default=True, strict=True)
-    show_environment: bool = Field(default=False, strict=True)
+    enabled: bool = Field(default=True, strict=True)
+    live_updates: bool = Field(default=True, strict=True)
+    refresh_rate: int = Field(default=10, ge=1, le=30, strict=True)
+    # Accepted for compatibility with existing YAML and direct simulation calls.
+    show_graphs: bool = Field(default=True, strict=True, exclude=True)
+    show_best_per_generation: bool = Field(default=True, strict=True, exclude=True)
+    show_overall_best: bool = Field(default=True, strict=True, exclude=True)
+    show_environment: bool = Field(default=False, strict=True, exclude=True)
+
+
+class PersistenceConfig(_ConfigModel):
+    """Run archive and replay recording settings."""
+
+    enabled: bool = Field(default=True, strict=True)
+    output_directory: Path = Path("runs")
+    save_agent_routes: bool = Field(default=True, strict=True)
+    save_population: bool = Field(default=True, strict=True)
+    recording_interval: int = Field(default=5, gt=0, strict=True)
 
 
 class Config(_ConfigModel):
@@ -79,3 +93,4 @@ class Config(_ConfigModel):
     genetics: GeneticsConfig = Field(default_factory=GeneticsConfig)
     environment: EnvironmentConfig = Field(default_factory=EnvironmentConfig)
     visualisation: VisualisationConfig = Field(default_factory=VisualisationConfig)
+    persistence: PersistenceConfig = Field(default_factory=PersistenceConfig)

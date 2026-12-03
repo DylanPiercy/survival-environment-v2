@@ -53,4 +53,10 @@ def load_config(config_path: str | Path = "config.yml") -> Config:
         update={"track_path": track_path.resolve()}
     )
 
-    return config.model_copy(update={"environment": environment})
+    output_directory = config.persistence.output_directory.expanduser()
+    if not output_directory.is_absolute():
+        output_directory = path.parent / output_directory
+    persistence = config.persistence.model_copy(
+        update={"output_directory": output_directory.resolve()}
+    )
+    return config.model_copy(update={"environment": environment, "persistence": persistence})
