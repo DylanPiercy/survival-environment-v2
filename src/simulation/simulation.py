@@ -236,7 +236,7 @@ def _record_generation(
     )
 
 
-def _snapshot_route(agent: Car) -> tuple[tuple[int, int], ...]:
+def _snapshot_route(agent: Car) -> tuple[tuple[float, float], ...]:
     """Copy an agent's route into immutable row-column pairs.
 
     Args:

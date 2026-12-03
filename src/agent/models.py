@@ -1,6 +1,6 @@
 """Data models for inherited vehicle attributes and runtime state."""
 
-from typing import Annotated, Literal
+from typing import Annotated, ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -26,7 +26,7 @@ class AgentAttributes(BaseModel):
             left, right, up and down.
     """
 
-    model_config = ConfigDict(extra="forbid")
+    model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid")
 
     mass: PositiveFloat
     top_speed: PositiveFloat
@@ -51,12 +51,12 @@ class AgentState(BaseModel):
         has_crashed: Whether the agent has crashed.
         is_finished: Whether the agent has finished.
         fitness: Current fitness score.
-        location: Current position, or None before placement on the track.
+        location: Continuous row-column position, or None before placement.
         prev_location: Recorded route, including the current position.
         checkpoints_passed: Indices of checkpoints crossed by the agent.
     """
 
-    model_config = ConfigDict(extra="forbid")
+    model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid")
 
     current_heading: float = 0.0
     current_speed: float = 0.0
@@ -64,6 +64,6 @@ class AgentState(BaseModel):
     has_crashed: bool = False
     is_finished: bool = False
     fitness: float = 0.0
-    location: list[int] | None = None
-    prev_location: list[list[int]] = Field(default_factory=list)
+    location: list[float] | None = None
+    prev_location: list[list[float]] = Field(default_factory=list)
     checkpoints_passed: list[int] = Field(default_factory=list)

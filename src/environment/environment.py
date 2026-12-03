@@ -1,7 +1,8 @@
 """Track queries, movement validation and checkpoint detection."""
 
 from collections.abc import Sequence
-from math import floor, hypot, isfinite
+from itertools import pairwise
+from math import floor, hypot, inf, isclose, isfinite
 from pathlib import Path
 from typing import Any, Literal, overload
 
@@ -22,21 +23,21 @@ _FRICTION_COEFFICIENTS: dict[int, float] = {
 }
 
 
-def _pixel_coordinates(location: Coordinate) -> Pixel:
+def pixel_coordinates(location: Coordinate) -> Pixel:
     """Convert a finite row-column location to its containing pixel.
 
     Args:
         location: Two coordinates in row-column order.
 
     Returns:
-        Integer pixel coordinates, rounded down.
+        Integer pixel indices, with boundaries halfway between centres.
 
     Raises:
         ValueError: If the location does not contain two finite coordinates.
     """
     if len(location) != 2 or not all(isfinite(value) for value in location):
         raise ValueError("Expected two finite row-column coordinates.")
-    return floor(location[0]), floor(location[1])
+    return floor(location[0] + 0.5), floor(location[1] + 0.5)
 
 
 def euclidean_distance(start: Coordinate, end: Coordinate) -> float:
@@ -52,44 +53,57 @@ def euclidean_distance(start: Coordinate, end: Coordinate) -> float:
     return hypot(end[0] - start[0], end[1] - start[1])
 
 
-def euclidean_path(start: Coordinate, end: Coordinate) -> list[Pixel]:
-    """Find every pixel touched by a line between two pixel centres.
+def _axis_crossings(
+    position: float, pixel: int, delta: float
+) -> tuple[int, float, float]:
+    """Calculate step and crossing times for one axis of a movement."""
+    if delta == 0:
+        return 0, inf, inf
+    step = 1 if delta > 0 else -1
+    boundary = pixel + step * 0.5
+    return step, max(0.0, (boundary - position) / delta), 1.0 / abs(delta)
 
-    Locations are first mapped to their containing pixels. At exact corner
-    crossings, both adjacent pixels are included to prevent corner cutting.
+
+def euclidean_path(start: Coordinate, end: Coordinate) -> list[Pixel]:
+    """Trace the actual continuous segment through the pixel grid.
+
+    Integer coordinates denote pixel centres. At an interior corner crossing,
+    both adjacent pixels are included to prevent diagonal corner cutting.
+    Pixel boundaries use half-open cells, including the lower boundary.
 
     Args:
         start: Starting location in row-column order.
         end: Ending location in row-column order.
 
     Returns:
-        Traversed pixels, including both endpoints, in traversal order.
+        Traversed pixels, including both endpoint cells, in traversal order.
     """
-    row, column = _pixel_coordinates(start)
-    end_row, end_column = _pixel_coordinates(end)
-    row_distance = abs(end_row - row)
-    column_distance = abs(end_column - column)
-    row_step = 1 if end_row > row else -1
-    column_step = 1 if end_column > column else -1
-    rows_crossed = columns_crossed = 0
+    row, column = pixel_coordinates(start)
+    end_row, end_column = pixel_coordinates(end)
+    row_step, row_time, row_interval = _axis_crossings(
+        float(start[0]), row, float(end[0]) - float(start[0])
+    )
+    column_step, column_time, column_interval = _axis_crossings(
+        float(start[1]), column, float(end[1]) - float(start[1])
+    )
     path = [(row, column)]
 
-    while rows_crossed < row_distance or columns_crossed < column_distance:
-        row_crossing = (2 * rows_crossed + 1) * column_distance
-        column_crossing = (2 * columns_crossed + 1) * row_distance
-
-        if row_crossing == column_crossing:
+    while (row, column) != (end_row, end_column):
+        # An axis that reached its endpoint cell must not advance further.
+        next_row = row_time if row != end_row else inf
+        next_column = column_time if column != end_column else inf
+        if isclose(next_row, next_column, rel_tol=1e-12, abs_tol=1e-12):
             path.extend(((row + row_step, column), (row, column + column_step)))
             row += row_step
             column += column_step
-            rows_crossed += 1
-            columns_crossed += 1
-        elif row_crossing < column_crossing:
+            row_time += row_interval
+            column_time += column_interval
+        elif next_row < next_column:
             row += row_step
-            rows_crossed += 1
+            row_time += row_interval
         else:
             column += column_step
-            columns_crossed += 1
+            column_time += column_interval
         path.append((row, column))
 
     return path
@@ -116,7 +130,7 @@ class Track:
         )
         self.checkpoint_distances = tuple(
             euclidean_distance(start, end)
-            for start, end in zip(self.checkpoint_centers[:-1], self.checkpoint_centers[1:])
+            for start, end in pairwise(self.checkpoint_centers)
         )
 
     @property
@@ -169,7 +183,7 @@ class Track:
         Returns:
             Pixel code, or zero if the position is outside the image.
         """
-        row, column = _pixel_coordinates(location)
+        row, column = pixel_coordinates(location)
         if not (0 <= row < self.height and 0 <= column < self.width):
             return int(TrackPixel.OUT_OF_BOUNDS)
         return int(self.env[row, column])

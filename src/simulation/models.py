@@ -25,7 +25,7 @@ class AgentResult(BaseModel):
     fitness: float = Field(ge=0)
     finished: bool
     checkpoints_passed: tuple[int, ...]
-    route: tuple[tuple[int, int], ...]
+    route: tuple[tuple[float, float], ...]
     attributes: AgentAttributesSnapshot
 
 
@@ -44,7 +44,7 @@ class GenerationResult(BaseModel):
     crashed_agents: int = Field(ge=0)
     elapsed_seconds: float = Field(ge=0)
     best_agent: AgentResult
-    routes: tuple[tuple[tuple[int, int], ...], ...] = ()
+    routes: tuple[tuple[tuple[float, float], ...], ...] = ()
 
 
 class SimulationResult(BaseModel):

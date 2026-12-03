@@ -1,4 +1,4 @@
-"""Discrete vehicle movement with acceleration, braking and steering limits."""
+"""Continuous vehicle movement with acceleration, braking and steering limits."""
 
 from math import cos, degrees, isfinite, radians, sin, tan
 from typing import cast
@@ -101,7 +101,7 @@ def _validate_decision(decision: ArrayLike) -> tuple[float, float]:
     return float(cast(np.float64, controls[0])), float(cast(np.float64, controls[1]))
 
 
-def _validate_state(state: AgentState) -> list[int]:
+def _validate_state(state: AgentState) -> list[float]:
     """Validate the agent's starting state.
 
     Args:
@@ -126,8 +126,8 @@ def _validate_state(state: AgentState) -> list[int]:
     return location
 
 
-def _calculate_displacement(speed: float, heading: float) -> tuple[int, int]:
-    """Convert continuous movement into integer pixel displacement.
+def _calculate_displacement(speed: float, heading: float) -> tuple[float, float]:
+    """Calculate continuous displacement without rounding.
 
     Args:
         speed: Travel distance per tick.
@@ -137,13 +137,13 @@ def _calculate_displacement(speed: float, heading: float) -> tuple[int, int]:
         Displacement along the first and second track coordinates.
     """
     heading_radians = radians(heading)
-    return round(speed * cos(heading_radians)), round(speed * sin(heading_radians))
+    return speed * cos(heading_radians), speed * sin(heading_radians)
 
 
 def _update_agent_state(
     agent: Car,
-    location: list[int],
-    displacement: tuple[int, int],
+    location: list[float],
+    displacement: tuple[float, float],
     speed: float,
     heading: float,
 ) -> None:
@@ -152,7 +152,7 @@ def _update_agent_state(
     Args:
         agent: Agent to update.
         location: Starting track coordinates.
-        displacement: Integer movement along both track coordinates.
+        displacement: Continuous movement along both track coordinates.
         speed: Updated speed.
         heading: Updated heading in degrees.
     """
@@ -176,14 +176,14 @@ def apply_step(
     decision: ArrayLike,
     *,
     use_physics: bool = True,
-) -> tuple[int, int]:
+) -> tuple[float, float]:
     """Apply one vehicle movement using signed steering and acceleration.
 
     Heading zero points along the positive row axis; 90 degrees points along
     the positive column axis. Positive steering turns clockwise on the image.
     In simple movement mode, steering directly changes the heading and grip
     and wheelbase constraints are disabled. Both modes use the same controls
-    and retain the existing integer position representation.
+    and retain fractional positions between ticks.
 
     Args:
         agent: Agent whose position, speed, heading and fuel are updated.
@@ -192,7 +192,7 @@ def apply_step(
         use_physics: Whether to enforce traction and bicycle-model steering.
 
     Returns:
-        Applied integer displacement in row-column order.
+        Applied continuous displacement in row-column order.
 
     Raises:
         ValueError: If the decision or starting state is invalid, or physics
@@ -204,7 +204,7 @@ def apply_step(
     location = _validate_state(state)
 
     if state.fuel_tank_volume <= 0 or state.has_crashed or state.is_finished:
-        return 0, 0
+        return 0.0, 0.0
 
     traction = (
         attributes.grip_strength

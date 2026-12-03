@@ -1,18 +1,19 @@
 """Environmental observations used by agent decision-making."""
 
+from collections.abc import Sequence
 from math import cos, inf, isclose, isfinite, radians, sin
 
 import numpy as np
 from numpy.typing import NDArray
 
-from environment.environment import Track
+from environment import Track, pixel_coordinates
 
 _MAX_SENSOR_RANGE = 200
 # Heading increases counterclockwise in the row-column convention.
 _SENSOR_OFFSETS = (0, -45, -90, -135, -180, -225, -270, -315)
 
 
-def _is_valid_location(environment: Track, location: list[int]) -> bool:
+def _is_valid_location(environment: Track, location: Sequence[float]) -> bool:
     """Return whether a pixel is within the traversable track.
 
     Args:
@@ -22,18 +23,17 @@ def _is_valid_location(environment: Track, location: list[int]) -> bool:
     Returns:
         Whether the pixel is traversable.
     """
-    row, column = location
-    return (
-        0 <= row < environment.height
-        and 0 <= column < environment.width
-        and environment.is_location_valid(location)
-    )
+    return environment.is_location_valid(location)
 
 
-def _axis_traversal(component: float) -> tuple[int, float, float]:
+def _axis_traversal(
+    position: float, pixel: int, component: float
+) -> tuple[int, float, float]:
     """Calculate grid traversal parameters for one ray axis.
 
     Args:
+        position: Continuous coordinate of the ray origin.
+        pixel: Index of the starting cell.
         component: Row or column component of the unit ray direction.
 
     Returns:
@@ -43,26 +43,30 @@ def _axis_traversal(component: float) -> tuple[int, float, float]:
     if abs(component) < 1e-12:
         return 0, inf, inf
     interval = 1.0 / abs(component)
-    return (1 if component > 0 else -1), interval / 2.0, interval
+    step = 1 if component > 0 else -1
+    boundary = pixel + step * 0.5
+    return step, max(0.0, (boundary - position) / component), interval
 
 
 def _measure_distance(
-    environment: Track, location: list[int], heading: float
+    environment: Track, location: Sequence[float], heading: float
 ) -> float:
-    """Measure distance from a pixel centre to the first blocked cell.
+    """Measure distance from a continuous position to the first blocked cell.
 
     Args:
         environment: Track being observed.
-        location: Starting pixel in row-column order.
+        location: Continuous starting position in row-column order.
         heading: Ray direction in degrees using the physics convention.
 
     Returns:
         Euclidean distance in pixels, capped at the maximum sensor range.
     """
     angle = radians(heading % 360.0)
-    row_step, row_boundary, row_interval = _axis_traversal(cos(angle))
-    column_step, column_boundary, column_interval = _axis_traversal(sin(angle))
-    row, column = location
+    row, column = pixel_coordinates(location)
+    row_step, row_boundary, row_interval = _axis_traversal(location[0], row, cos(angle))
+    column_step, column_boundary, column_interval = _axis_traversal(
+        location[1], column, sin(angle)
+    )
 
     while True:
         distance = min(row_boundary, column_boundary)
@@ -91,7 +95,7 @@ def _measure_distance(
 
 
 def get_vision_vectors(
-    environment: Track, location: list[int], heading: float
+    environment: Track, location: Sequence[float], heading: float
 ) -> NDArray[np.float64]:
     """Measure normalised distances along eight vehicle-relative rays.
 
@@ -123,7 +127,7 @@ def get_vision_vectors(
 
 def get_nearby_locations(
     environment: Track,
-    location: list[int],
+    location: Sequence[float],
     view_range: tuple[int, int, int, int],
     *,
     initial_step: bool = False,
@@ -140,11 +144,13 @@ def get_nearby_locations(
         Valid destinations, excluding the current position.
     """
     left, right, up, down = view_range
-    first_axis, second_axis = location
+    first_axis, second_axis = pixel_coordinates(location)
     return [
         [first, second]
-        for second in range(second_axis - up, second_axis + (0 if initial_step else down) + 1)
+        for second in range(
+            second_axis - up, second_axis + (0 if initial_step else down) + 1
+        )
         for first in range(first_axis - left, first_axis + right + 1)
-        if [first, second] != location
+        if (first, second) != (first_axis, second_axis)
         and _is_valid_location(environment, [first, second])
     ]

@@ -43,14 +43,14 @@ class Car:
         """Reset runtime state without changing inherited attributes or the brain."""
         self.state = AgentState(fuel_tank_volume=self.attributes.start_fuel_vol)
 
-    def _require_location(self) -> list[int]:
+    def _require_location(self) -> list[float]:
         """Return the current position or reject an unplaced agent."""
         if self.state.location is None:
             raise ValueError("The agent must be placed on the track first.")
         return self.state.location
 
     def update_coordinates(self, new_coordinates: ArrayLike) -> None:
-        """Record a new position using the legacy integer coordinate convention.
+        """Record a continuous position without rounding to pixel coordinates.
 
         Args:
             new_coordinates: Two finite coordinates in track array-axis order.
@@ -61,7 +61,10 @@ class Car:
         coordinates = np.asarray(new_coordinates, dtype=np.float64)
         if coordinates.shape != (2,) or not np.all(np.isfinite(coordinates)):
             raise ValueError("Expected two finite position coordinates.")
-        location = [int(coordinates[0]), int(coordinates[1])]
+        location = [
+            float(cast(np.float64, coordinates[0])),
+            float(cast(np.float64, coordinates[1])),
+        ]
         self.state.location = location
         self.state.prev_location.append(location.copy())
 
