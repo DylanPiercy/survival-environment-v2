@@ -8,7 +8,7 @@ from threading import Event
 
 from config import Config, load_config
 from persistence import create_run, finish_run
-from simulation import execute_run
+from simulation.worker import execute_run
 
 
 def _headless(config: Config, path: Path) -> None:
