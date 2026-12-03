@@ -5,6 +5,8 @@ simulation:
   max_iterations: 5000
   use_neural_network: true
   use_physics: true
+  stationary_iterations: 100
+  stationary_distance: 1.0
 
 # Input and output sizes are fixed by the agent.
 neural_network:

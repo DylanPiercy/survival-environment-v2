@@ -44,6 +44,7 @@ def _print_generation(result: GenerationResult) -> None:
         f"average={result.average_fitness:.3f},",
         f"finished={result.finished_agents},",
         f"crashed={result.crashed_agents},",
+        f"stationary={result.stationary_agents},",
         f"time={result.elapsed_seconds:.2f}s",
     )
 

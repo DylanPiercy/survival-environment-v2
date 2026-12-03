@@ -42,6 +42,7 @@ class GenerationResult(BaseModel):
     highest_fitness: float = Field(ge=0)
     finished_agents: int = Field(ge=0)
     crashed_agents: int = Field(ge=0)
+    stationary_agents: int = Field(default=0, ge=0)
     elapsed_seconds: float = Field(ge=0)
     best_agent: AgentResult
     routes: tuple[tuple[tuple[float, float], ...], ...] = ()

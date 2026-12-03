@@ -50,6 +50,9 @@ class AgentState(BaseModel):
             final step before the simulation marks the agent as crashed.
         has_crashed: Whether the agent has crashed.
         is_finished: Whether the agent has finished.
+        is_stationary: Whether the agent was stopped for insufficient movement.
+        stationary_iterations: Steps since meaningful movement.
+        stationary_anchor: Position from which movement is measured.
         fitness: Current fitness score.
         location: Continuous row-column position, or None before placement.
         prev_location: Recorded route, including the current position.
@@ -63,6 +66,9 @@ class AgentState(BaseModel):
     fuel_tank_volume: float
     has_crashed: bool = False
     is_finished: bool = False
+    is_stationary: bool = False
+    stationary_iterations: int = 0
+    stationary_anchor: tuple[float, float] | None = None
     fitness: float = 0.0
     location: list[float] | None = None
     prev_location: list[list[float]] = Field(default_factory=list)

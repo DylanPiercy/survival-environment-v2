@@ -8,7 +8,7 @@ from time import perf_counter
 import numpy as np
 from tqdm import tqdm
 
-from agent import Car
+from agent import AgentState, Car
 from config import Config, SimulationConfig
 from environment import Track
 from genetics import generate_population, new_generation
@@ -146,7 +146,11 @@ def _run_generation(
         active = [
             agent
             for agent in active
-            if not (agent.state.has_crashed or agent.state.is_finished)
+            if not (
+                agent.state.has_crashed
+                or agent.state.is_finished
+                or agent.state.is_stationary
+            )
         ]
         if not active:
             break
@@ -192,6 +196,42 @@ def _step_agent(
     if not state.is_finished and state.fuel_tank_volume <= 0:
         state.has_crashed = True
         state.current_speed = 0.0
+    if not state.is_finished and not state.has_crashed:
+        _check_stationary(state, start, end, settings)
+
+
+def _check_stationary(
+    state: AgentState,
+    start: Sequence[float],
+    end: Sequence[float],
+    settings: SimulationConfig,
+) -> None:
+    """Stop agents that remain within a small radius for too many steps.
+
+    Args:
+        state: Mutable agent runtime state.
+        start: Position before the current movement.
+        end: Valid position after the current movement.
+        settings: Stationary detection thresholds.
+    """
+    if settings.stationary_iterations == 0:
+        return
+
+    anchor = state.stationary_anchor
+    if anchor is None:
+        anchor = (start[0], start[1])
+        state.stationary_anchor = anchor
+
+    distance = hypot(end[0] - anchor[0], end[1] - anchor[1])
+    if distance >= settings.stationary_distance:
+        state.stationary_anchor = (end[0], end[1])
+        state.stationary_iterations = 0
+        return
+
+    state.stationary_iterations += 1
+    if state.stationary_iterations >= settings.stationary_iterations:
+        state.is_stationary = True
+        state.current_speed = 0.0
 
 
 def _record_generation(
@@ -229,6 +269,7 @@ def _record_generation(
         highest_fitness=snapshot.fitness,
         finished_agents=sum(agent.state.is_finished for agent in population),
         crashed_agents=sum(agent.state.has_crashed for agent in population),
+        stationary_agents=sum(agent.state.is_stationary for agent in population),
         elapsed_seconds=elapsed_seconds,
         best_agent=snapshot,
         routes=tuple(_snapshot_route(agent) for agent in population)

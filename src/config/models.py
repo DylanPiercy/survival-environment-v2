@@ -23,6 +23,8 @@ class SimulationConfig(_ConfigModel):
     population_size: int = Field(default=500, gt=0, strict=True)
     generations: int = Field(default=20, gt=0, strict=True)
     max_iterations: int = Field(default=1000, gt=0, strict=True)
+    stationary_iterations: int = Field(default=100, ge=0, strict=True)
+    stationary_distance: float = Field(default=1.0, gt=0, strict=True)
     use_neural_network: bool = Field(default=True, strict=True)
     use_physics: bool = Field(default=True, strict=True)
 
