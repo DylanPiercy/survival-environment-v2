@@ -1,8 +1,8 @@
 # Simulation settings.
 simulation:
   population_size: 500
-  generations: 20
-  max_iterations: 1000
+  generations: 25
+  max_iterations: 5000
   use_neural_network: true
   use_physics: true
 
@@ -12,10 +12,10 @@ neural_network:
   activation: relu
 
 genetics:
-  keep_percentage: 40  # Percentage of agents eligible to breed (0–100).
-  crossover_rate: 0.5  # Probability per offspring.
+  keep_percentage: 10  # Percentage of agents eligible to breed (0–100).
+  crossover_rate: 0.0  # Probability per offspring.
   mutation_intensity: 0.1
-  mutation_rate: 0.03  # Probability per non-elite offspring.
+  mutation_rate: 0.1  # Probability per non-elite offspring.
 
 environment:
   track_path: tracks/main_test_track.bmp  # Relative to this YAML file.

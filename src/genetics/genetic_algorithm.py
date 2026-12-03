@@ -43,16 +43,19 @@ def _clone(parent: Car) -> Car:
 
 
 def _crossover_brains(
-    first_brain: FeedForwardNeuralNetwork, second_brain: FeedForwardNeuralNetwork
+    first_brain: FeedForwardNeuralNetwork,
+    second_brain: FeedForwardNeuralNetwork,
+    rng: np.random.Generator,
 ) -> FeedForwardNeuralNetwork:
-    """Average the weights and biases of compatible networks.
+    """Inherit complete hidden neurons from compatible networks.
 
     Args:
         first_brain: First parent network.
         second_brain: Second parent network.
+        rng: Random generator used for neuron inheritance.
 
     Returns:
-        Independent network containing averaged parameters.
+        Independent network containing inherited parameters.
 
     Raises:
         ValueError: If network architectures or activation functions differ.
@@ -73,28 +76,34 @@ def _crossover_brains(
         raise ValueError("Parent neural network architectures must match.")
 
     brain = deepcopy(first_brain)
+    # Keep each hidden neuron's incoming weights, bias and outgoing weights together.
+    inherit_first = rng.random(first_brain.n_hidden) < 0.5
     brain.weights = [
-        first_weights * 0.5 + second_weights * 0.5
-        for first_weights, second_weights in zip(
-            first_brain.weights, second_brain.weights, strict=True
-        )
+        np.where(
+            inherit_first[None, :], first_brain.weights[0], second_brain.weights[0]
+        ),
+        np.where(
+            inherit_first[:, None], first_brain.weights[1], second_brain.weights[1]
+        ),
     ]
     brain.bias = [
-        first_bias * 0.5 + second_bias * 0.5
-        for first_bias, second_bias in zip(
-            first_brain.bias, second_brain.bias, strict=True
-        )
+        np.where(inherit_first[None, :], first_brain.bias[0], second_brain.bias[0]),
+        np.where(
+            rng.random(first_brain.bias[1].shape) < 0.5,
+            first_brain.bias[1],
+            second_brain.bias[1],
+        ),
     ]
     return brain
 
 
 def _crossover(first_parent: Car, second_parent: Car, rng: np.random.Generator) -> Car:
-    """Combine physical characteristics and average neural parameters.
+    """Combine physical characteristics and inherit complete hidden neurons.
 
     Args:
         first_parent: First selected agent.
         second_parent: Second selected agent.
-        rng: Random generator used for physical inheritance.
+        rng: Random generator used for inheritance.
 
     Returns:
         Independent child with a fresh runtime state.
@@ -107,16 +116,17 @@ def _crossover(first_parent: Car, second_parent: Car, rng: np.random.Generator) 
         for field in AgentAttributes.model_fields
     }
     attributes = AgentAttributes.model_validate(inherited_attributes)
-    brain = _crossover_brains(first_parent.brain, second_parent.brain)
+    brain = _crossover_brains(first_parent.brain, second_parent.brain, rng)
     return Car(attributes, brain)
 
 
-def _mutate(car: Car, intensity: float, rng: np.random.Generator) -> None:
+def _mutate(car: Car, intensity: float, rate: float, rng: np.random.Generator) -> None:
     """Mutate an independent offspring's physical and neural characteristics.
 
     Args:
         car: Offspring to mutate in place.
         intensity: Scale of the mutation noise.
+        rate: Independent mutation probability for each eligible parameter.
         rng: Random generator used for mutation.
     """
     attributes = car.attributes.model_dump()
@@ -130,18 +140,24 @@ def _mutate(car: Car, intensity: float, rng: np.random.Generator) -> None:
         "max_steering_angle": (5.0, 1.0, 90.0),
     }
     for field, (variation, minimum, maximum) in mutation_ranges.items():
+        if rng.random() >= rate:
+            continue
         current_value = cast(float, attributes[field])
         change = rng.uniform(-variation, variation) * intensity
 
         attributes[field] = min(max(current_value + change, minimum), maximum)
 
-    fuel_scale = max(0.01, 1.0 + rng.uniform(-0.25, 0.25) * intensity)
-    attributes["start_fuel_vol"] *= fuel_scale
+    if rng.random() < rate:
+        fuel_scale = max(0.01, 1.0 + rng.uniform(-0.25, 0.25) * intensity)
+        fuel_volume = cast(float, attributes["start_fuel_vol"])
+        attributes["start_fuel_vol"] = fuel_volume * fuel_scale
     car.attributes = AgentAttributes.model_validate(attributes)
 
     # Zero-centred noise preserves signed weights and allows zero biases to evolve.
     for parameters in (*car.brain.weights, *car.brain.bias):
-        parameters += rng.normal(0.0, intensity, size=parameters.shape)
+        mutation_mask = rng.random(parameters.shape) < rate
+        noise = rng.normal(0.0, intensity, size=parameters.shape)
+        parameters += np.where(mutation_mask, noise, 0.0)
 
     car.reset()
 
@@ -159,7 +175,7 @@ def new_generation(
 
     The highest-performing agent is copied unchanged (elitism). Remaining
     agents are bred from the selected parent pool or cloned, then optionally
-    mutated. All agents start with fresh runtime state.
+    mutated parameter by parameter. All agents start with fresh runtime state.
 
     Args:
         population: Evaluated agents from the previous generation.
@@ -167,7 +183,8 @@ def new_generation(
         crossover_rate: Probability of crossover for each offspring.
         mutation_intensity: Standard deviation of additive neural parameter noise
             and multiplier for the legacy physical mutation ranges.
-        mutation_rate: Probability of mutating each non-elite offspring.
+        mutation_rate: Independent mutation probability per neural parameter
+            and eligible physical attribute of each non-elite offspring.
         rng: Optional random generator for reproducible breeding.
 
     Returns:
@@ -213,8 +230,8 @@ def new_generation(
         else:
             child = _clone(parents[int(rng.integers(len(parents)))])
 
-        if mutation_intensity > 0 and rng.random() < mutation_rate:
-            _mutate(child, mutation_intensity, rng)
+        if mutation_intensity > 0 and mutation_rate > 0:
+            _mutate(child, mutation_intensity, mutation_rate, rng)
 
         offspring.append(child)
 

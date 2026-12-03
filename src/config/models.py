@@ -46,12 +46,12 @@ class NeuralNetworkConfig(_ConfigModel):
 
 
 class GeneticsConfig(_ConfigModel):
-    """Parent selection, crossover and mutation settings."""
+    """Parent selection, crossover and per-parameter mutation settings."""
 
-    keep_percentage: float = Field(default=40, gt=0, le=100, strict=True)
-    crossover_rate: float = Field(default=0.5, ge=0, le=1, strict=True)
+    keep_percentage: float = Field(default=10, gt=0, le=100, strict=True)
+    crossover_rate: float = Field(default=0.0, ge=0, le=1, strict=True)
     mutation_intensity: float = Field(default=0.1, ge=0, strict=True)
-    mutation_rate: float = Field(default=0.03, ge=0, le=1, strict=True)
+    mutation_rate: float = Field(default=0.1, ge=0, le=1, strict=True)
 
 
 class EnvironmentConfig(_ConfigModel):
