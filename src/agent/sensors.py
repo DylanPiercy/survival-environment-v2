@@ -3,7 +3,9 @@
 import numpy as np
 from numpy.typing import NDArray
 
-from environment import Track
+from environment.environment import Track
+
+_MAX_SENSOR_RANGE = 200
 
 # Preserve the legacy sensor ordering and array-axis coordinate convention.
 _DIRECTIONS = (
@@ -26,15 +28,17 @@ def _is_valid_location(environment: Track, location: list[int]) -> bool:
 def get_vision_vectors(
     environment: Track, location: list[int]
 ) -> NDArray[np.float64]:
-    """Measure the traversable distance along eight fixed directions.
+    """Measure normalised traversable distances along eight fixed directions.
 
     Args:
         environment: Track being observed.
         location: Agent position in the track's array-axis coordinates.
 
     Returns:
-        Array of shape (1, 8) containing the number of valid steps along
-        each ray. Diagonal steps retain the legacy counting convention.
+        Array of shape (1, 8) containing distances in the range [0, 1].
+        Zero indicates an immediately blocked direction; one indicates
+        at least 200 traversable steps. Diagonal steps retain the legacy
+        counting convention.
 
     Raises:
         ValueError: If the starting position is not on the track.
@@ -42,17 +46,17 @@ def get_vision_vectors(
     if not _is_valid_location(environment, location):
         raise ValueError("Cannot observe the track from an invalid location.")
 
-    distances = []
+    distances: list[float] = []
     for first_step, second_step in _DIRECTIONS:
         first_axis, second_axis = location
         distance = 0
-        while _is_valid_location(
+        while distance < _MAX_SENSOR_RANGE and _is_valid_location(
             environment, [first_axis + first_step, second_axis + second_step]
         ):
             first_axis += first_step
             second_axis += second_step
             distance += 1
-        distances.append(distance)
+        distances.append(distance / _MAX_SENSOR_RANGE)
 
     return np.asarray(distances, dtype=np.float64).reshape(1, -1)
 
