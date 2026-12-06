@@ -10,6 +10,7 @@ from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.ticker import MaxNLocator
 
+from exceptions.errors import VisualisationError
 from persistence import Frame, GenerationSummary
 
 
@@ -31,7 +32,7 @@ def render_statistics(
         Matplotlib figure containing three charts, without displaying it.
 
     Raises:
-        ValueError: If the series are empty, inconsistent or invalid.
+        VisualisationError: If the series are empty, inconsistent or invalid.
     """
     if not len(generations) or not (
         len(generations)
@@ -39,18 +40,18 @@ def render_statistics(
         == len(highest_fitness)
         == len(finished_agents)
     ):
-        raise ValueError("Statistics must contain equally sized, non-empty series.")
+        raise VisualisationError("Statistics must contain equally sized, non-empty series.")
 
     if any(number < 0 for number in generations) or any(
         first >= second for first, second in pairwise(generations)
     ):
-        raise ValueError("Generation numbers must be non-negative and increasing.")
+        raise VisualisationError("Generation numbers must be non-negative and increasing.")
 
     if not all(isfinite(value) for value in (*average_fitness, *highest_fitness)):
-        raise ValueError("Fitness values must be finite.")
+        raise VisualisationError("Fitness values must be finite.")
 
     if any(count < 0 for count in finished_agents):
-        raise ValueError("Finished agent counts cannot be negative.")
+        raise VisualisationError("Finished agent counts cannot be negative.")
 
     figure = Figure(figsize=(15, 5), layout="constrained")
     axes = cast(Sequence[Axes], figure.subplots(1, 3))

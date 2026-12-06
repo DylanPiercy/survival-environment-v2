@@ -5,11 +5,14 @@ from pathlib import Path
 from shutil import copy2, rmtree
 from tempfile import mkdtemp
 from uuid import uuid4
+from zipfile import BadZipFile
 
 import numpy as np
 from numpy.typing import NDArray
+from pydantic import ValidationError
 
 from config import load_config
+from exceptions.errors import PersistenceError
 from persistence.models import Frame, GenerationSummary, RunMetadata
 from persistence.run_writer import write_json
 
@@ -19,16 +22,21 @@ class Replay:
 
     def __init__(self, path: Path, generation: int) -> None:
         self.generation = generation
-        with np.load(path, allow_pickle=False) as archive:
-            self.iterations = archive["iterations"]
-            self.elapsed_seconds = archive["elapsed_seconds"]
-            self.positions = archive["positions"]
-            self.headings = archive["headings"]
-            self.speeds = archive["speeds"]
-            self.fitness = archive["fitness"]
-            self.statuses = archive["statuses"]
-            self.checkpoints = archive["checkpoints"]
-            self.best_route = archive["best_route"]
+        try:
+            with np.load(path, allow_pickle=False) as archive:
+                self.iterations = archive["iterations"]
+                self.elapsed_seconds = archive["elapsed_seconds"]
+                self.positions = archive["positions"]
+                self.headings = archive["headings"]
+                self.speeds = archive["speeds"]
+                self.fitness = archive["fitness"]
+                self.statuses = archive["statuses"]
+                self.checkpoints = archive["checkpoints"]
+                self.best_route = archive["best_route"]
+        except (OSError, ValueError, KeyError, EOFError, BadZipFile) as exc:
+            PersistenceError(f"Cannot load generation {generation}: {path}").raise_from(
+                exc
+            )
 
     def __len__(self) -> int:
         return len(self.iterations)
@@ -61,17 +69,29 @@ class RunReader:
         _ = self.metadata()
 
     def metadata(self) -> RunMetadata:
-        return RunMetadata.model_validate_json(
-            (self.path / "metadata.json").read_text(encoding="utf-8")
-        )
+        try:
+            return RunMetadata.model_validate_json(
+                (self.path / "metadata.json").read_text(encoding="utf-8")
+            )
+        except (OSError, UnicodeError, ValidationError) as exc:
+            PersistenceError(f"Cannot read run metadata: {self.path}").raise_from(exc)
 
     def summaries(self) -> list[GenerationSummary]:
-        data = json.loads((self.path / "statistics.json").read_text(encoding="utf-8"))
-        return [GenerationSummary.model_validate(item) for item in data]
+        try:
+            data = json.loads(
+                (self.path / "statistics.json").read_text(encoding="utf-8")
+            )
+            if not isinstance(data, list):
+                raise PersistenceError(
+                    "Run statistics must contain a list of generations."
+                )
+            return [GenerationSummary.model_validate(item) for item in data]
+        except (OSError, UnicodeError, ValueError) as exc:
+            PersistenceError(f"Cannot read run statistics: {self.path}").raise_from(exc)
 
     def replay(self, generation: int) -> Replay:
         if generation not in {summary.generation for summary in self.summaries()}:
-            raise ValueError(f"Generation {generation} has not been committed.")
+            raise PersistenceError(f"Generation {generation} has not been committed.")
         return Replay(
             self.path / "generations" / f"generation_{generation:04d}.npz", generation
         )
@@ -86,13 +106,21 @@ class RunReader:
             Path to the exported archive. An in-progress export is marked
             interrupted because this copy has no associated training process.
         """
-        directory = directory.expanduser().resolve()
-        directory.mkdir(parents=True, exist_ok=True)
+        try:
+            directory = directory.expanduser().resolve()
+            directory.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            PersistenceError(
+                f"Cannot prepare export directory: {directory}"
+            ).raise_from(exc)
         metadata = self.metadata()
         summaries = self.summaries()
         name = f"{self.path.name}_copy_{uuid4().hex[:8]}"
         destination = directory / name
-        temporary = Path(mkdtemp(prefix=".export-", dir=directory))
+        try:
+            temporary = Path(mkdtemp(prefix=".export-", dir=directory))
+        except OSError as exc:
+            PersistenceError(f"Cannot prepare run export: {directory}").raise_from(exc)
         try:
             (temporary / "generations").mkdir()
             for name in ("config.yml", "track.bmp", "source.json"):
@@ -117,6 +145,8 @@ class RunReader:
             )
             temporary.rename(destination)
             return destination
-        except BaseException:
+        except BaseException as exc:
             rmtree(temporary, ignore_errors=True)
+            if isinstance(exc, OSError):
+                PersistenceError(f"Cannot export run: {self.path}").raise_from(exc)
             raise

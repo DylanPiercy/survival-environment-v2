@@ -11,6 +11,7 @@ from tqdm import tqdm
 from agent import AgentState, Car
 from config import Config, SimulationConfig
 from environment import Track
+from exceptions.errors import SimulationError
 from genetics import generate_population, new_generation
 from physics import apply_step
 from simulation.fitness import apply_collision_penalty, update_fitness
@@ -199,11 +200,11 @@ def _step_agent(
         iteration: Zero-based iteration number.
 
     Raises:
-        RuntimeError: If an active agent has not been placed on the track.
+        SimulationError: If an active agent has not been placed on the track.
     """
     state = agent.state
     if state.location is None:
-        raise RuntimeError("Active agent has no track location.")
+        raise SimulationError("Active agent has no track location.")
     start = state.location.copy()
     decision = (
         agent.make_decision(track)

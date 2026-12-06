@@ -7,6 +7,7 @@ import yaml
 from pydantic import ValidationError
 
 from config.models import Config
+from exceptions.errors import ConfigurationError
 
 
 def load_config(config_path: str | Path = "config.yml") -> Config:
@@ -22,28 +23,29 @@ def load_config(config_path: str | Path = "config.yml") -> Config:
         Validated configuration with an absolute track path.
 
     Raises:
-        OSError: If the configuration file cannot be read.
-        TypeError: If the YAML root is not a mapping.
-        ValueError: If YAML is invalid or configuration validation fails.
+        ConfigurationError: If the file cannot be read, parsed or validated.
     """
-    path = Path(config_path).expanduser().resolve()
+    path = Path(config_path).expanduser()
 
     try:
+        path = path.resolve()
         with path.open(encoding="utf-8") as config_file:
             settings = cast(object, yaml.safe_load(config_file))
-    except yaml.YAMLError as error:
-        raise ValueError(f"Invalid YAML in {path}: {error}") from error
+    except (OSError, UnicodeError) as exc:
+        ConfigurationError(f"Cannot read configuration: {path}").raise_from(exc)
+    except yaml.YAMLError as exc:
+        ConfigurationError(f"Invalid YAML in {path}: {exc}").raise_from(exc)
 
     if settings is None:
         settings = {}
 
     if not isinstance(settings, dict):
-        raise TypeError(f"Configuration must be a YAML mapping: {path}")
+        raise ConfigurationError(f"Configuration must be a YAML mapping: {path}")
 
     try:
         config = Config.model_validate(settings)
-    except ValidationError as error:
-        raise ValueError(f"Invalid configuration in {path}:\n{error}") from error
+    except ValidationError as exc:
+        ConfigurationError(f"Invalid configuration in {path}:\n{exc}").raise_from(exc)
 
     track_path = config.environment.track_path.expanduser()
     if not track_path.is_absolute():
@@ -59,4 +61,6 @@ def load_config(config_path: str | Path = "config.yml") -> Config:
     persistence = config.persistence.model_copy(
         update={"output_directory": output_directory.resolve()}
     )
-    return config.model_copy(update={"environment": environment, "persistence": persistence})
+    return config.model_copy(
+        update={"environment": environment, "persistence": persistence}
+    )

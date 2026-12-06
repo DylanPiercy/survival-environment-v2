@@ -1,5 +1,6 @@
 """Train racing agents, or reopen a saved run in the unified dashboard."""
 
+import logging
 from argparse import ArgumentParser
 from pathlib import Path
 from signal import SIGINT, signal
@@ -7,6 +8,7 @@ from tempfile import TemporaryDirectory
 from threading import Event
 
 from config import Config, load_config
+from exceptions.base import SEError
 from persistence import create_run, finish_run
 from simulation.worker import execute_run
 
@@ -80,16 +82,22 @@ def cli() -> None:
         help="Reopen a saved run without training",
     )
     args = parser.parse_args()
-    if args.view is not None:
-        if args.config is not None:
-            parser.error(
-                "--config cannot be used with --view; the saved configuration is used."
-            )
-        from visualisation.dashboard import launch_dashboard
+    logging.basicConfig(level=logging.WARNING)
+    try:
+        if args.view is not None:
+            if args.config is not None:
+                parser.error(
+                    "--config cannot be used with --view; the saved configuration is used."
+                )
+            from visualisation.dashboard import launch_dashboard
 
-        launch_dashboard(args.view.expanduser().resolve())
-    else:
-        main(args.config or "config.yml", headless=args.headless)
+            launch_dashboard(args.view.expanduser().resolve())
+        else:
+            main(args.config or "config.yml", headless=args.headless)
+    except SEError as exc:
+        exc.log()
+        # REVIEW: Review this - raise SystemExit(1) from exc or None etc?
+        raise SystemExit(1) from None
 
 
 if __name__ == "__main__":

@@ -8,6 +8,7 @@ from numpy.typing import NDArray
 from pydantic import BaseModel, ConfigDict, field_validator
 
 from environment.track_validation import validate_marker_connectivity
+from exceptions.errors import TrackValidationError
 
 
 class TrackPixel(IntEnum):
@@ -49,19 +50,19 @@ class TrackData(BaseModel):
             Immutable copy of the validated grid.
 
         Raises:
-            ValueError: If the grid, required markers or race segments are invalid.
+            TrackValidationError: If the grid, required markers or race segments are invalid.
         """
         if pixels.ndim != 2 or pixels.size == 0 or pixels.dtype != np.uint8:
-            raise ValueError("Track pixels must be a non-empty 2D uint8 array.")
+            raise TrackValidationError("Track pixels must be a non-empty 2D uint8 array.")
 
         present_values = set(map(int, np.unique(pixels)))
         required_values = {TrackPixel.START, TrackPixel.FINISH, *CHECKPOINT_VALUES}
         allowed_values = {int(pixel) for pixel in TrackPixel} | required_values
 
         if unknown_values := present_values - allowed_values:
-            raise ValueError(f"Unsupported track pixel values: {sorted(unknown_values)}.")
+            raise TrackValidationError(f"Unsupported track pixel values: {sorted(unknown_values)}.")
         if missing_values := required_values - present_values:
-            raise ValueError(f"Missing track markers: {sorted(missing_values)}.")
+            raise TrackValidationError(f"Missing track markers: {sorted(missing_values)}.")
 
         validate_marker_connectivity(
             pixels, (TrackPixel.START, *CHECKPOINT_VALUES, TrackPixel.FINISH)

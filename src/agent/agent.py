@@ -11,6 +11,7 @@ from numpy.typing import ArrayLike
 from agent.models import AgentAttributes, AgentState
 from agent.sensors import get_nearby_locations, get_vision_vectors
 from environment import Track
+from exceptions.errors import AgentError
 from neural_network.neural_network import FeedForwardNeuralNetwork
 
 
@@ -30,11 +31,11 @@ class Car:
             brain: Neural network owned by this agent.
 
         Raises:
-            ValueError: If the network does not accept eight sensor inputs and a speed input,
+            AgentError: If the network does not accept eight sensor inputs and a speed input,
                 and produce two control outputs.
         """
         if brain.n_inputs != self.INPUT_SIZE or brain.n_outputs != self.OUTPUT_SIZE:
-            raise ValueError("A car requires nine network inputs and two outputs.")
+            raise AgentError("A car requires nine network inputs and two outputs.")
         self.attributes = attributes.model_copy(deep=True)
         self.brain = brain
         self.state = AgentState(fuel_tank_volume=self.attributes.start_fuel_vol)
@@ -46,7 +47,7 @@ class Car:
     def _require_location(self) -> list[float]:
         """Return the current position or reject an unplaced agent."""
         if self.state.location is None:
-            raise ValueError("The agent must be placed on the track first.")
+            raise AgentError("The agent must be placed on the track first.")
         return self.state.location
 
     def update_coordinates(self, new_coordinates: ArrayLike) -> None:
@@ -56,11 +57,11 @@ class Car:
             new_coordinates: Two finite coordinates in track array-axis order.
 
         Raises:
-            ValueError: If coordinates are not two finite values.
+            AgentError: If coordinates are not two finite values.
         """
         coordinates = np.asarray(new_coordinates, dtype=np.float64)
         if coordinates.shape != (2,) or not np.all(np.isfinite(coordinates)):
-            raise ValueError("Expected two finite position coordinates.")
+            raise AgentError("Expected two finite position coordinates.")
         location = [
             float(cast(np.float64, coordinates[0])),
             float(cast(np.float64, coordinates[1])),

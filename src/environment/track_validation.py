@@ -8,6 +8,8 @@ from typing import cast
 import numpy as np
 from numpy.typing import NDArray
 
+from exceptions.errors import TrackValidationError
+
 
 def validate_marker_connectivity(
     pixels: NDArray[np.uint8], marker_values: Sequence[int]
@@ -19,7 +21,7 @@ def validate_marker_connectivity(
         marker_values: Required marker codes in race order.
 
     Raises:
-        ValueError: If a marker is disconnected or a segment is unreachable.
+        TrackValidationError: If a marker is disconnected or a segment is unreachable.
     """
     stride = pixels.shape[1] + 2
     padded = np.pad(pixels, 1, constant_values=0)
@@ -34,9 +36,9 @@ def validate_marker_connectivity(
                       stride - 1, stride + 1)
     for marker, indices in marker_indices.items():
         if not indices:
-            raise ValueError(f"Missing track marker {marker}.")
+            raise TrackValidationError(f"Missing track marker {marker}.")
         if not _marker_is_connected(indices, marker_offsets):
-            raise ValueError(
+            raise TrackValidationError(
                 f"Track marker {marker} is disconnected; paint exactly one "
                 "contiguous region for each marker."
             )
@@ -50,7 +52,7 @@ def validate_marker_connectivity(
         if not _segment_is_connected(
             allowed, marker_indices[previous], marker_indices[target], cardinal_offsets
         ):
-            raise ValueError(
+            raise TrackValidationError(
                 f"Track segment {previous} -> {target} is disconnected; "
                 "all marker pixels must be reachable without crossing walls "
                 "or unrelated race markers."

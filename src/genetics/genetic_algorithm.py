@@ -9,6 +9,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from agent import AgentAttributes, Car, create_random_car
+from exceptions.errors import GeneticsError
 from neural_network import FeedForwardNeuralNetwork
 
 
@@ -23,10 +24,10 @@ def generate_population(size: int, config: Mapping[str, int | str]) -> list[Car]
         Newly initialised agents.
 
     Raises:
-        ValueError: If the population size is not positive.
+        GeneticsError: If the population size is not positive.
     """
     if size < 1:
-        raise ValueError("Population size must be positive.")
+        raise GeneticsError("Population size must be positive.")
     return [create_random_car(config) for _ in range(size)]
 
 
@@ -58,7 +59,7 @@ def _crossover_brains(
         Independent network containing inherited parameters.
 
     Raises:
-        ValueError: If network architectures or activation functions differ.
+        GeneticsError: If network architectures or activation functions differ.
     """
     first_signature = (
         first_brain.n_inputs,
@@ -73,7 +74,7 @@ def _crossover_brains(
         second_brain.activation,
     )
     if first_signature != second_signature:
-        raise ValueError("Parent neural network architectures must match.")
+        raise GeneticsError("Parent neural network architectures must match.")
 
     brain = deepcopy(first_brain)
     # Keep each hidden neuron's incoming weights, bias and outgoing weights together.
@@ -191,19 +192,19 @@ def new_generation(
         An independent population of the same size.
 
     Raises:
-        ValueError: If the population, fitness scores or settings are invalid,
+        GeneticsError: If the population, fitness scores or settings are invalid,
             or the selected parents have incompatible network architectures.
     """
     if not population:
-        raise ValueError("Population must not be empty.")
+        raise GeneticsError("Population must not be empty.")
     if not 0 < keep_percentage <= 100:
-        raise ValueError("Keep percentage must be in (0, 100).")
+        raise GeneticsError("Keep percentage must be in (0, 100).")
     if not 0 <= crossover_rate <= 1 or not 0 <= mutation_rate <= 1:
-        raise ValueError("Crossover and mutation rates must be in [0, 1].")
+        raise GeneticsError("Crossover and mutation rates must be in [0, 1].")
     if not isfinite(mutation_intensity) or mutation_intensity < 0:
-        raise ValueError("Mutation intensity must be finite and non-negative.")
+        raise GeneticsError("Mutation intensity must be finite and non-negative.")
     if any(not isfinite(car.state.fitness) for car in population):
-        raise ValueError("All fitness scores must be finite.")
+        raise GeneticsError("All fitness scores must be finite.")
 
     rng = np.random.default_rng() if rng is None else rng
     parent_count = max(1, int(len(population) * keep_percentage / 100))

@@ -11,6 +11,7 @@ from numpy.typing import NDArray
 
 from environment.models import CHECKPOINT_VALUES, TrackData, TrackPixel
 from environment.track_loader import load_track
+from exceptions.errors import TrackError
 
 Coordinate = Sequence[float] | NDArray[np.integer[Any]] | NDArray[np.floating[Any]]
 Pixel = tuple[int, int]
@@ -33,10 +34,10 @@ def pixel_coordinates(location: Coordinate) -> Pixel:
         Integer pixel indices, with boundaries halfway between centres.
 
     Raises:
-        ValueError: If the location does not contain two finite coordinates.
+        TrackError: If the location does not contain two finite coordinates.
     """
     if len(location) != 2 or not all(isfinite(value) for value in location):
-        raise ValueError("Expected two finite row-column coordinates.")
+        raise TrackError("Expected two finite row-column coordinates.")
     return floor(location[0] + 0.5), floor(location[1] + 0.5)
 
 
@@ -281,9 +282,9 @@ class Track:
             Surface coefficient; road and marker pixels use dry friction.
 
         Raises:
-            ValueError: If the position is outside the traversable track.
+            TrackError: If the position is outside the traversable track.
         """
         value = self.get_pixel_value(location)
         if value == TrackPixel.OUT_OF_BOUNDS:
-            raise ValueError("Friction is undefined outside the track.")
+            raise TrackError("Friction is undefined outside the track.")
         return _FRICTION_COEFFICIENTS.get(value, _FRICTION_COEFFICIENTS[TrackPixel.DRY])

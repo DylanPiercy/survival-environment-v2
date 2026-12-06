@@ -6,6 +6,7 @@ from numbers import Integral
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
+from exceptions.errors import NeuralNetworkError
 from neural_network.activations import relu, sigmoid
 
 FloatArray = NDArray[np.float64]
@@ -42,7 +43,7 @@ class FeedForwardNeuralNetwork:
             rng: Optional random number generator for reproducible initialisation.
 
         Raises:
-            ValueError: If a layer size or activation function is invalid.
+            NeuralNetworkError: If a layer size or activation function is invalid.
         """
         self.act = self._resolve_activation(activation)
         self.weights, self.bias = self._initialise(
@@ -64,11 +65,11 @@ class FeedForwardNeuralNetwork:
             The corresponding activation function.
 
         Raises:
-            ValueError: If the activation function is unsupported.
+            NeuralNetworkError: If the activation function is unsupported.
         """
         if not isinstance(activation_name, str) or activation_name not in _ACTIVATIONS:
             supported_activations = ", ".join(_ACTIVATIONS)
-            raise ValueError(
+            raise NeuralNetworkError(
                 f"Unsupported activation {activation_name!r}. "
                 f"Choose from: {supported_activations}."
             )
@@ -100,7 +101,7 @@ class FeedForwardNeuralNetwork:
             ordered from the hidden layer to the output layer.
 
         Raises:
-            ValueError: If a layer size or activation function is invalid.
+            NeuralNetworkError: If a layer size or activation function is invalid.
         """
         layer_sizes = (
             ("input_size", input_size),
@@ -109,7 +110,7 @@ class FeedForwardNeuralNetwork:
         )
         for layer_name, layer_size in layer_sizes:
             if not isinstance(layer_size, Integral) or layer_size < 1:
-                raise ValueError(f"{layer_name} must be a positive integer.")
+                raise NeuralNetworkError(f"{layer_name} must be a positive integer.")
 
         random_generator = np.random.default_rng() if rng is None else rng
 
@@ -142,16 +143,16 @@ class FeedForwardNeuralNetwork:
             The activated output values as an array of shape (1, n_outputs).
 
         Raises:
-            ValueError: If the observation has an incorrect number of values
+            NeuralNetworkError: If the observation has an incorrect number of values
                 or contains non-finite values.
         """
         observation = np.asarray(inputs, dtype=np.float64).reshape(1, -1)
         if observation.size != self.n_inputs:
-            raise ValueError(
+            raise NeuralNetworkError(
                 f"Expected {self.n_inputs} input values, received {observation.size}."
             )
         if not np.all(np.isfinite(observation)):
-            raise ValueError("Input values must be finite.")
+            raise NeuralNetworkError("Input values must be finite.")
 
         hidden_activations = self.act(observation @ self.weights[0] + self.bias[0])
         output_values = hidden_activations @ self.weights[1] + self.bias[1]
@@ -167,7 +168,7 @@ class FeedForwardNeuralNetwork:
             The activated output values as an array of shape (1, n_outputs).
 
         Raises:
-            ValueError: If the observation has an incorrect number of values
+            NeuralNetworkError: If the observation has an incorrect number of values
                 or contains non-finite values.
         """
         return self._forward(inputs)

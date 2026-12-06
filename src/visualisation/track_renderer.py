@@ -12,6 +12,7 @@ from numpy.typing import NDArray
 
 from agent import get_vision_vectors
 from environment import CHECKPOINT_VALUES, Track, TrackPixel
+from exceptions.errors import VisualisationError
 from persistence import Frame
 
 _TRACK_COLOURS = [
@@ -123,7 +124,7 @@ def render_track(
             or coordinates.shape[1] != 2
             or not np.all(np.isfinite(coordinates))
         ):
-            raise ValueError("Routes must contain finite row-column pairs.")
+            raise VisualisationError("Routes must contain finite row-column pairs.")
         if len(coordinates) == 1:
             axes.scatter(coordinates[:, 1], coordinates[:, 0], s=8, color="#2563eb")
         else:

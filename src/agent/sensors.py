@@ -10,6 +10,7 @@ from numba import njit
 from numpy.typing import NDArray
 
 from environment import Track, pixel_coordinates
+from exceptions.errors import SensorError
 
 _MAX_SENSOR_RANGE = 200
 _MAX_CACHE_ENTRIES = 16_384
@@ -208,12 +209,12 @@ def get_vision_vectors(
         measured in pixels and normalised to the range [0, 1].
 
     Raises:
-        ValueError: If the starting position or heading is invalid.
+        SensorError: If the starting position or heading is invalid.
     """
     if not _is_valid_location(environment, location):
-        raise ValueError("Cannot observe the track from an invalid location.")
+        raise SensorError("Cannot observe the track from an invalid location.")
     if not isfinite(heading):
-        raise ValueError("Sensor heading must be finite.")
+        raise SensorError("Sensor heading must be finite.")
 
     distances = _get_cached_readings(environment, location, heading)
     return np.asarray(distances, dtype=np.float64).reshape(1, -1)

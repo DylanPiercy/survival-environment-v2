@@ -4,8 +4,10 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
+from pydantic import ValidationError
 
 from environment.models import TrackData
+from exceptions.errors import TrackError, TrackValidationError
 
 
 def load_track(filepath: str | Path) -> TrackData:
@@ -18,12 +20,20 @@ def load_track(filepath: str | Path) -> TrackData:
         Validated track data with the original 8-bit pixel codes.
 
     Raises:
-        ValueError: If the image is not BMP or PNG or has invalid track data.
-        OSError: If the image cannot be opened or decoded.
+        TrackError: If the image cannot be opened or decoded.
+        TrackValidationError: If the image format or track data is invalid.
     """
-    with Image.open(filepath) as image:
-        if image.format not in {"BMP", "PNG"}:
-            raise ValueError("Track images must be lossless BMP or PNG files.")
-        pixels = np.asarray(image.convert("RGB"), dtype=np.uint8)[:, :, 0]
+    try:
+        with Image.open(filepath) as image:
+            if image.format not in {"BMP", "PNG"}:
+                raise TrackValidationError(
+                    "Track images must be lossless BMP or PNG files."
+                )
+            pixels = np.asarray(image.convert("RGB"), dtype=np.uint8)[:, :, 0]
+    except (OSError, Image.DecompressionBombError) as exc:
+        TrackError(f"Cannot load track image: {filepath}").raise_from(exc)
 
-    return TrackData(pixels=pixels)
+    try:
+        return TrackData(pixels=pixels)
+    except ValidationError as exc:
+        TrackValidationError(f"Invalid track data in {filepath}: {exc}").raise_from(exc)

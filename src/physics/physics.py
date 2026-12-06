@@ -8,6 +8,7 @@ from numpy.typing import ArrayLike
 
 from agent import AgentState, Car
 from environment import Track
+from exceptions.errors import PhysicsError
 
 # Legacy simulation units: one tick is one time unit and distances are pixels.
 # Gravity is a tuning constant in these units, not a calibrated SI conversion.
@@ -89,7 +90,7 @@ def _validate_decision(decision: ArrayLike) -> tuple[float, float]:
         Validated steering and acceleration commands.
 
     Raises:
-        ValueError: If the command has an invalid shape or values.
+        PhysicsError: If the command has an invalid shape or values.
     """
     controls = np.asarray(decision, dtype=np.float64)
     if (
@@ -97,7 +98,7 @@ def _validate_decision(decision: ArrayLike) -> tuple[float, float]:
         or not np.all(np.isfinite(controls))
         or np.any(np.abs(controls) > 1)
     ):
-        raise ValueError("Expected two finite control values in the range [-1, 1].")
+        raise PhysicsError("Expected two finite control values in the range [-1, 1].")
     return float(cast(np.float64, controls[0])), float(cast(np.float64, controls[1]))
 
 
@@ -111,18 +112,18 @@ def _validate_state(state: AgentState) -> list[float]:
         Current location on the track.
 
     Raises:
-        ValueError: If the agent is unplaced or its movement state is invalid.
+        PhysicsError: If the agent is unplaced or its movement state is invalid.
     """
     location = state.location
     if location is None:
-        raise ValueError("The agent must be placed on the track first.")
+        raise PhysicsError("The agent must be placed on the track first.")
     if (
         not isfinite(state.current_speed)
         or state.current_speed < 0
         or not isfinite(state.current_heading)
         or not isfinite(state.fuel_tank_volume)
     ):
-        raise ValueError("The agent has an invalid speed, heading or fuel volume.")
+        raise PhysicsError("The agent has an invalid speed, heading or fuel volume.")
     return location
 
 
@@ -195,7 +196,7 @@ def apply_step(
         Applied continuous displacement in row-column order.
 
     Raises:
-        ValueError: If the decision or starting state is invalid, or physics
+        PhysicsError: If the decision or starting state is invalid, or physics
             is enabled and the agent is not on a traversable pixel.
     """
     steering, acceleration = _validate_decision(decision)
