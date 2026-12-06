@@ -1,0 +1,26 @@
+pop_size: 500
+num_gens: 20
+
+n_in: 8
+n_h: 16
+n_out: 4
+activation: relu
+max_iters: 1000
+keep_percentage: 40
+crossover_rate: 0.5
+mutation_intensity: 2 
+mutation_rate: 0.03
+
+use_NN: False
+use_physics: True
+old_physics: True
+predefined_track: False
+
+show_graphs: True
+finished_graphs: True
+
+show_best_per_gen: True
+show_overall_best: True
+show_env: False
+
+filepath: main_test_track.bmp
