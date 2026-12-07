@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from config.logger import SELogger
 from config.models import Config
 from environment.environment import Track
 from persistence.models import Frame, GenerationSummary
@@ -211,9 +212,9 @@ class Dashboard(QMainWindow):
             self.stop_button.setEnabled(active and not stopping)
             if self.close_pending and not active and self.export_future is None:
                 self.close()
-        except Exception as error:
-            self.status.setText(f"Dashboard read error: {error}")
-            self.status.setToolTip(str(error))
+        except Exception as exc:
+            self.status.setText(f"Dashboard read error: {exc}")
+            self.status.setToolTip(str(exc))
             # Do not stop the worker for transient viewer/reader errors.
             if (
                 self.close_pending
@@ -274,8 +275,9 @@ class Dashboard(QMainWindow):
             destination = self.export_future.result()
             self.save_label.setText(f"Saved copy: {destination.name}")
             self.save_label.setToolTip(str(destination))
-        except Exception as error:
-            self.save_label.setText(f"Export failed: {error}")
+        except Exception as exc:
+            SELogger.error("Run export failed.")
+            self.save_label.setText(f"Export failed: {exc}")
         finally:
             self.export_future = None
             self.save_button.setEnabled(True)

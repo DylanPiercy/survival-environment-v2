@@ -8,7 +8,9 @@ from typing import Protocol
 
 from agent import Car
 from config import Config
+from config.logger import SELogger
 from environment import Track
+from exceptions.base import SEError
 from persistence import Frame, RunWriter, finish_run
 from simulation.models import GenerationResult, SimulationResult
 from simulation.simulation import run_simulation
@@ -28,14 +30,16 @@ class SnapshotQueue(Protocol):
     def put_nowait(self, item: Frame) -> None: ...
 
 
-def print_generation(result: GenerationResult) -> None:
-    """Print concise statistics for the completed or stopped generation."""
-    print(
-        f"Generation {result.generation}: best={result.highest_fitness:.3f}, "
-        f"average={result.average_fitness:.3f}, finished={result.finished_agents}, "
-        f"crashed={result.crashed_agents}, stationary={result.stationary_agents}, "
-        f"time={result.elapsed_seconds:.2f}s",
-        flush=True,
+def log_generation(result: GenerationResult) -> None:
+    """Log concise statistics for the completed or stopped generation."""
+    SELogger.info(
+        f"Generation {result.generation}: "
+        f"best={result.highest_fitness:.3f}, "
+        f"average={result.average_fitness:.3f}, "
+        f"finished={result.finished_agents}, "
+        f"crashed={result.crashed_agents}, "
+        f"stationary={result.stationary_agents}, "
+        f"time={result.elapsed_seconds:.2f}s"
     )
 
 
@@ -112,7 +116,7 @@ class _Observer:
             and bool((frame.statuses == 0).any())
         )
         self.writer.commit(result, frame, self.population, partial=partial)
-        print_generation(result)
+        log_generation(result)
 
 
 def execute_run(
@@ -142,9 +146,9 @@ def execute_run(
             and not observer.writer.summaries[-1].partial
         )
         finish_run(path, "completed" if completed else "stopped")
-        print(
-            f"Best fitness: {result.best_agent.fitness:.3f} (generation {result.best_generation})",
-            flush=True,
+        SELogger.info(
+            f"Best fitness: {result.best_agent.fitness:.3f} "
+            f"(generation {result.best_generation})"
         )
         return result
     except BaseException as error:
@@ -156,4 +160,11 @@ def worker_entry(
     config_data: dict, path: str, pause: Event, stop: Event, snapshots: SnapshotQueue
 ) -> None:
     """Spawn-safe worker entry point; the GUI reads durable results from disk."""
-    execute_run(Config.model_validate(config_data), Path(path), pause, stop, snapshots)
+    SELogger.configure()
+    try:
+        execute_run(
+            Config.model_validate(config_data), Path(path), pause, stop, snapshots
+        )
+    except SEError as error:
+        error.log()
+        raise SystemExit(1) from None
