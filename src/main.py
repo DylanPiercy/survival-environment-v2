@@ -1,6 +1,5 @@
 """Train racing agents, or reopen a saved run in the unified dashboard."""
 
-import logging
 from argparse import ArgumentParser
 from pathlib import Path
 from signal import SIGINT, signal
@@ -8,6 +7,7 @@ from tempfile import TemporaryDirectory
 from threading import Event
 
 from config import Config, load_config
+from config.logger import SELogger
 from exceptions.base import SEError
 from persistence import create_run, finish_run
 from simulation.worker import execute_run
@@ -20,12 +20,12 @@ def _headless(config: Config, path: Path) -> None:
 
     def request_stop(signum: int, frame: object) -> None:
         stop.set()
-        print("\nStopping and saving current generation…", flush=True)
+        SELogger.info("Stopping and saving current generation…")
 
     previous = signal(SIGINT, request_stop)
     try:
         result = execute_run(config, path, pause, stop, show_progress=True)
-        print(f"Total time: {result.elapsed_seconds:.2f}s")
+        SELogger.info(f"Total time: {result.elapsed_seconds:.2f}s")
     finally:
         signal(SIGINT, previous)
 
@@ -40,7 +40,7 @@ def main(
         from visualisation.dashboard import launch_dashboard
 
     def run(path: Path) -> None:
-        print(f"Run directory: {path}", flush=True)
+        SELogger.info(f"Run directory: {path}")
         try:
             if use_gui:
                 launch_dashboard(path, config)
@@ -82,7 +82,6 @@ def cli() -> None:
         help="Reopen a saved run without training",
     )
     args = parser.parse_args()
-    logging.basicConfig(level=logging.WARNING)
     try:
         if args.view is not None:
             if args.config is not None:
@@ -97,6 +96,9 @@ def cli() -> None:
     except SEError as exc:
         exc.log()
         # REVIEW: Review this - raise SystemExit(1) from exc or None etc?
+        raise SystemExit(1) from None
+    except Exception as exc:  # noqa: BLE001
+        SELogger.error("Unexpected application failure.", exc=exc)
         raise SystemExit(1) from None
 
 

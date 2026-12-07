@@ -6,26 +6,24 @@ from typing import Never
 class SEError(Exception):
     """Abstract base exception for application-specific failures; never instantiate directly."""
 
-    def __init__(self, *args: object) -> None:
+    def __init__(self, message: str, warning: bool = False) -> None:
         if type(self) is SEError:
             raise TypeError("SEError is abstract; use a concrete subclass.")
-        super().__init__(*args)
+
+        super().__init__(message)
+        self.warning = warning
 
     def raise_from(self, error: BaseException) -> Never:
-        """Raise this exception with the original exception as its explicit cause.
+        """Raise this exception while preserving the original cause.
 
         Args:
-            error: Original exception, including its captured traceback.
+            error: Original exception and its traceback.
         """
         raise self from error
 
-    def log(self, warning: bool = False) -> None:
-        """Log this exception and its traceback, including any chained causes.
-
-        Args:
-            warning: Use WARNING rather than ERROR severity when true.
-        """
-        # Defer import because config loading itself uses SEError subclasses.
+    def log(self) -> None:
+        """Log this exception, its traceback and any chained causes."""
         from config.logger import SELogger
 
-        SELogger.exception(self, warning=warning)
+        log = SELogger.warning if self.warning else SELogger.error
+        log(str(self), exc=self)

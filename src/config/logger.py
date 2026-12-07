@@ -76,35 +76,24 @@ class SELogger:
             cls._logger.addHandler(handler)
 
     @classmethod
-    def debug(cls, message: str, *args: object) -> None:
+    def debug(cls, message: str) -> None:
         """Log a diagnostic message."""
-        cls._logger.debug(message, *args, stacklevel=2)
+        cls._logger.debug(message, stacklevel=2)
 
     @classmethod
-    def info(cls, message: str, *args: object) -> None:
+    def info(cls, message: str) -> None:
         """Log an informational message."""
-        cls._logger.info(message, *args, stacklevel=2)
+        cls._logger.info(message, stacklevel=2)
 
     @classmethod
-    def warning(cls, message: str, *args: object) -> None:
-        """Log a warning message."""
-        cls._logger.warning(message, *args, stacklevel=2)
+    def warning(cls, message: str, exc: BaseException | None = None) -> None:
+        """Log a warning message with an optional exception traceback."""
+        cls._logger.warning(message, exc_info=exc, stacklevel=2)
 
     @classmethod
-    def error(cls, message: str, *args: object) -> None:
-        """Log an error message."""
-        cls._logger.error(message, *args, stacklevel=2)
-
-    @classmethod
-    def critical(cls, message: str, *args: object) -> None:
-        """Log a critical failure."""
-        cls._logger.critical(message, *args, stacklevel=2)
-
-    @classmethod
-    def exception(cls, error: BaseException, warning: bool = False) -> None:
-        """Log an exception with its traceback and chained causes."""
-        log = cls._logger.warning if warning else cls._logger.error
-        log("%s", error, exc_info=error, stacklevel=3)
+    def error(cls, message: str, exc: BaseException | None = None) -> None:
+        """Log an error message with an optional exception traceback."""
+        cls._logger.error(message, exc_info=exc, stacklevel=2)
 
 
 SELogger.configure()
