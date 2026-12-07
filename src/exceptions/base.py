@@ -1,6 +1,5 @@
 """Common interface for Survival Environment exceptions."""
 
-import logging
 from typing import Never
 
 
@@ -26,10 +25,7 @@ class SEError(Exception):
         Args:
             warning: Use WARNING rather than ERROR severity when true.
         """
-        logger = logging.getLogger("survival_environment")
-        logger.log(
-            logging.WARNING if warning else logging.ERROR,
-            "%s",
-            self,
-            exc_info=(type(self), self, self.__traceback__),
-        )
+        # Defer import because config loading itself uses SEError subclasses.
+        from config.logger import SELogger
+
+        SELogger.exception(self, warning=warning)
