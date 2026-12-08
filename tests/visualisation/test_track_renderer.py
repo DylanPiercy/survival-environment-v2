@@ -1,4 +1,7 @@
-"""Tests for visualisation.track_renderer."""
+"""Tests for visualisation.track_renderer.
+
+Run with `uv run pytest tests/visualisation/test_track_renderer.py`.
+"""
 
 from __future__ import annotations
 

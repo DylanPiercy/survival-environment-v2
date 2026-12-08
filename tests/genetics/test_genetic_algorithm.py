@@ -1,4 +1,7 @@
-"""Tests for genetics.genetic_algorithm."""
+"""Tests for genetics.genetic_algorithm.
+
+Run with `uv run pytest tests/genetics/test_genetic_algorithm.py`.
+"""
 
 from __future__ import annotations
 

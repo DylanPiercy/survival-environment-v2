@@ -1,4 +1,7 @@
-"""Tests for environment.environment."""
+"""Tests for environment.environment.
+
+Run with `uv run pytest tests/environment/test_environment.py`.
+"""
 
 from __future__ import annotations
 

@@ -1,4 +1,7 @@
-"""Tests for config.models."""
+"""Tests for config.models.
+
+Run with `uv run pytest tests/config/test_models.py`.
+"""
 
 from __future__ import annotations
 

@@ -1,4 +1,7 @@
-"""Tests for neural_network.neural_network."""
+"""Tests for neural_network.neural_network.
+
+Run with `uv run pytest tests/neural_network/test_neural_network.py`.
+"""
 
 from __future__ import annotations
 

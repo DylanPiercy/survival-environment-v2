@@ -1,4 +1,7 @@
-"""Tests for environment.track_validation."""
+"""Tests for environment.track_validation.
+
+Run with `uv run pytest tests/environment/test_track_validation.py`.
+"""
 
 from __future__ import annotations
 

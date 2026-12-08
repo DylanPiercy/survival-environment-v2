@@ -1,4 +1,7 @@
-"""Tests for agent.sensors."""
+"""Tests for agent.sensors.
+
+Run with `uv run pytest tests/agent/test_sensors.py`.
+"""
 
 from __future__ import annotations
 

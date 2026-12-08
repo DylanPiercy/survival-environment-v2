@@ -1,4 +1,7 @@
-"""CLI argument handling without starting training."""
+"""CLI argument handling without starting training.
+
+Run with `uv run pytest tests/test_main.py`.
+"""
 
 from unittest.mock import patch
 

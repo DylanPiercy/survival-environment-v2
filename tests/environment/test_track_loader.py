@@ -1,4 +1,7 @@
-"""Tests for environment.track_loader."""
+"""Tests for environment.track_loader.
+
+Run with `uv run pytest tests/environment/test_track_loader.py`.
+"""
 
 from __future__ import annotations
 

@@ -1,4 +1,7 @@
-"""Tests for exceptions.errors."""
+"""Tests for exceptions.errors.
+
+Run with `uv run pytest tests/exceptions/test_errors.py`.
+"""
 
 from __future__ import annotations
 
