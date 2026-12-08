@@ -1,0 +1,1 @@
+"""Persistence tests module initialisation."""
