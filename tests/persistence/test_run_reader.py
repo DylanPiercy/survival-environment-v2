@@ -1,4 +1,7 @@
-"""Tests for persistence.run_reader."""
+"""Tests for persistence.run_reader.
+
+Run with `uv run pytest tests/persistence/test_run_reader.py`.
+"""
 
 from __future__ import annotations
 

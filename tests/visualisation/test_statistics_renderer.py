@@ -1,4 +1,7 @@
-"""Tests for visualisation.statistics_renderer."""
+"""Tests for visualisation.statistics_renderer.
+
+Run with `uv run pytest tests/visualisation/test_statistics_renderer.py`.
+"""
 
 from __future__ import annotations
 

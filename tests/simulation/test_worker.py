@@ -1,4 +1,7 @@
-"""Tests for simulation.worker."""
+"""Tests for simulation.worker.
+
+Run with `uv run pytest tests/simulation/test_worker.py`.
+"""
 
 from __future__ import annotations
 

@@ -1,4 +1,7 @@
-"""Tests for visualisation.dashboard."""
+"""Tests for visualisation.dashboard.
+
+Run with `uv run pytest tests/visualisation/test_dashboard.py`.
+"""
 
 from __future__ import annotations
 

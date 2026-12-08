@@ -1,4 +1,7 @@
-"""Tests for simulation result models."""
+"""Tests for simulation result models.
+
+Run with `uv run pytest tests/simulation/test_models.py`.
+"""
 
 import pytest
 from pydantic import ValidationError

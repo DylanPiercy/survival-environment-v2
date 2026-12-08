@@ -1,4 +1,7 @@
-"""Tests for persistence.run_writer."""
+"""Tests for persistence.run_writer.
+
+Run with `uv run pytest tests/persistence/test_run_writer.py`.
+"""
 
 from __future__ import annotations
 

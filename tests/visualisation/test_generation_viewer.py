@@ -1,4 +1,7 @@
-"""Tests for visualisation.generation_viewer."""
+"""Tests for visualisation.generation_viewer.
+
+Run with `uv run pytest tests/visualisation/test_generation_viewer.py`.
+"""
 
 from __future__ import annotations
 

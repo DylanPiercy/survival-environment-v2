@@ -1,4 +1,7 @@
-"""Tests for physics.physics."""
+"""Tests for physics.physics.
+
+Run with `uv run pytest tests/physics/test_physics.py`.
+"""
 
 from __future__ import annotations
 
