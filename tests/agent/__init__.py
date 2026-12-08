@@ -1,1 +1,4 @@
-"""Agent tests module initialisation."""
+"""Agent tests module initialisation.
+
+Run with `uv run pytest tests/agent`.
+"""

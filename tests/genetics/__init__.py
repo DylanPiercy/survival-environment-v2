@@ -1,1 +1,4 @@
-"""Genetics tests module initialisation."""
+"""Genetics tests module initialisation.
+
+Run with `uv run pytest tests/genetics`.
+"""

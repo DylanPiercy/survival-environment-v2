@@ -1,1 +1,4 @@
-"""Environment tests module initialisation."""
+"""Environment tests module initialisation.
+
+Run with `uv run pytest tests/environment`.
+"""

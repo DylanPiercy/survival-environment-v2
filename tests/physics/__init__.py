@@ -1,1 +1,4 @@
-"""Physics tests module initialisation."""
+"""Physics tests module initialisation.
+
+Run with `uv run pytest tests/physics`.
+"""

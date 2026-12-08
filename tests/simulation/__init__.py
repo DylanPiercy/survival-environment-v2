@@ -1,1 +1,4 @@
-"""Simulation tests module initialisation."""
+"""Simulation tests module initialisation.
+
+Run with `uv run pytest tests/simulation`.
+"""
