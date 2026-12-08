@@ -1,0 +1,1 @@
+"""Physics tests module initialisation."""
