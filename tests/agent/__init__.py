@@ -1,1 +1,1 @@
-"""Initialisation of the tests.agent package."""
+"""Agent tests module initialisation."""

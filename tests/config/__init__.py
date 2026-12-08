@@ -1,1 +1,1 @@
-"""Configuration initialisation for the tests package."""
+"""Configuration tests module initialisation."""
